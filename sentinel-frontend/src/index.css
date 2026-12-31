@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg-main text-text-primary antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  ::selection {
+    @apply bg-accent-primary/30;
+  }
+
+  /* Thin, unobtrusive scrollbars consistent with the dark, technical aesthetic. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #2a3240 transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #2a3240;
+    border-radius: 8px;
+  }
+}
+
+@layer components {
+  .sentinel-card {
+    @apply rounded-xl border border-border bg-bg-card shadow-panel;
+  }
+
+  .sentinel-panel {
+    @apply rounded-xl border border-border bg-bg-elevated shadow-panel;
+  }
+}
