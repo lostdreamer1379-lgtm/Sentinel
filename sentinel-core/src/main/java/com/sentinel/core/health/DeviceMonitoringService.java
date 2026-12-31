@@ -1,9 +1,11 @@
 package com.sentinel.core.health;
 
+import com.sentinel.core.anomaly.AnomalyRepository;
 import com.sentinel.core.device.Device;
 import com.sentinel.core.device.DeviceId;
 import com.sentinel.core.device.DeviceRepository;
 import com.sentinel.core.exception.EntityNotFoundException;
+import com.sentinel.core.incident.IncidentRepository;
 import com.sentinel.core.sensor.SensorId;
 import com.sentinel.core.telemetry.TelemetryEvent;
 import com.sentinel.core.telemetry.TelemetryRepository;
@@ -32,19 +34,25 @@ public final class DeviceMonitoringService {
     private final DeviceRepository deviceRepository;
     private final TelemetryRepository telemetryRepository;
     private final DeviceHealthCalculator healthCalculator;
+    private final AnomalyRepository anomalyRepository;
+    private final IncidentRepository incidentRepository;
 
     public DeviceMonitoringService(DeviceRepository deviceRepository, TelemetryRepository telemetryRepository,
-                                    DeviceHealthCalculator healthCalculator) {
+                                    DeviceHealthCalculator healthCalculator,
+                                    AnomalyRepository anomalyRepository,
+                                    IncidentRepository incidentRepository) {
         this.deviceRepository = Objects.requireNonNull(deviceRepository, "deviceRepository must not be null");
         this.telemetryRepository = Objects.requireNonNull(telemetryRepository, "telemetryRepository must not be null");
         this.healthCalculator = Objects.requireNonNull(healthCalculator, "healthCalculator must not be null");
+        this.anomalyRepository = Objects.requireNonNull(anomalyRepository, "anomalyRepository must not be null");
+        this.incidentRepository = Objects.requireNonNull(incidentRepository, "incidentRepository must not be null");
     }
 
     public DeviceHealth getDeviceHealth(DeviceId deviceId, Instant now) {
         Device device = deviceRepository.findById(deviceId)
                 .orElseThrow(() -> new EntityNotFoundException("Device", deviceId));
         Map<SensorId, TelemetryEvent> latestPerSensor = latestEventsFor(device);
-        return healthCalculator.calculate(device, latestPerSensor, now);
+        return calculateHealth(device, latestPerSensor, now);
     }
 
     /**
@@ -55,7 +63,7 @@ public final class DeviceMonitoringService {
      */
     public List<DeviceHealth> getFleetHealth(Instant now) {
         return deviceRepository.findAllActive().stream()
-                .map(device -> healthCalculator.calculate(device, latestEventsFor(device), now))
+                .map(device -> calculateHealth(device, latestEventsFor(device), now))
                 .toList();
     }
 
@@ -97,5 +105,11 @@ public final class DeviceMonitoringService {
             telemetryRepository.findLatestForSensor(sensor.id()).ifPresent(event -> result.put(sensor.id(), event));
         }
         return result;
+    }
+
+    private DeviceHealth calculateHealth(Device device, Map<SensorId, TelemetryEvent> latestPerSensor, Instant now) {
+        long activeAnomalies = anomalyRepository.findActiveByDevice(device.id()).size();
+        long criticalIncidents = incidentRepository.countActiveCriticalByDevice(device.id());
+        return healthCalculator.calculate(device, latestPerSensor, now, activeAnomalies, criticalIncidents);
     }
 }

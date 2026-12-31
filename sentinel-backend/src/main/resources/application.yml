@@ -49,6 +49,21 @@ management:
 sentinel:
   cors:
     allowed-origins: ${SENTINEL_CORS_ORIGINS:http://localhost:5173}
+  anomaly-detection:
+    enabled-rules:
+      - THRESHOLD_VIOLATION
+      - SPIKE
+      - SUSTAINED_VIOLATION
+      - MISSING_HEARTBEAT
+      - STALE_TELEMETRY
+      - SENSOR_MALFUNCTION
+      - BATTERY_DEPLETION
+    spike-absolute-delta: 10.0
+    spike-relative-delta: 0.5
+    sustained-readings: 3
+    stale-telemetry-minutes: 30
+    heartbeat-timeout-seconds: 120
+    battery-critical-percent: 10.0
 
 logging:
   level:

@@ -1,10 +1,12 @@
 # Sentinel — Data Model
 
-## 1. Implemented in Phase 1
+## 1. Implemented model
 
-Only `Device` and `Sensor` are implemented as domain entities so far (in `sentinel-core`), and only their PostgreSQL schema exists (`V1__init_devices_and_sensors.sql`). No JPA entity classes or repository implementations exist yet in `sentinel-backend` — those are Phase 2 scope. This document describes both what exists now and the full planned model, clearly separated.
+The current PostgreSQL schema is managed by Flyway migrations V1–V3. Domain entities and services live in `sentinel-core`; Spring/JPA persistence adapters live in `sentinel-backend`.
 
-### 1.1 Entity relationship diagram (implemented tables)
+### 1.1 Device and sensor tables
+
+V1 creates the device, tag, and sensor tables. V2 adds simulations and telemetry events. V3 adds anomalies, incidents, their ordered references, comments, and history.
 
 ```mermaid
 erDiagram
@@ -85,36 +87,40 @@ stateDiagram-v2
     ARCHIVED --> [*]
 ```
 
-## 1.7 Device health calculation (Phase 4)
+## 1.7 Device health calculation (introduced Phase 4, rebalanced Phase 5)
 
 `DeviceHealth` is **computed on demand, never persisted** — there is no `device_health` table. A score is always fresh as of the request that asked for it.
 
-Scoring is a documented, fixed-weight formula (never machine-learned, never opaque) totalling 100 points across four factors:
+Scoring is a documented, fixed-weight formula (never machine-learned, never opaque) totalling 100 points across six factors:
 
 | Factor | Max points | Basis |
 |---|---|---|
-| Connectivity | 40 | `DeviceStatus`: full credit if `ONLINE`, half if `PENDING`, zero if `OFFLINE`/`DISABLED`/`ARCHIVED` |
-| Recent Telemetry | 25 | Full credit within 5 minutes of the most recent event; linear decay to zero by 30 minutes; zero with no telemetry at all |
-| Sensor Status | 20 | Fraction of the device's sensors that are enabled; full credit if no sensors configured |
-| Battery | 15 | Lowest recent reading among any `BATTERY_PERCENTAGE` sensors, scaled linearly; full credit if no battery sensor exists |
+| Connectivity | 30 | Full credit if `ONLINE`, half if `PENDING`, zero otherwise |
+| Recent Telemetry | 20 | Full credit within 5 minutes of the most recent event; linear decay to zero by 30 minutes; zero with no telemetry |
+| Sensor Status | 15 | Fraction of the device's sensors that are enabled; full credit if no sensors are configured |
+| Battery | 10 | Lowest recent `BATTERY_PERCENTAGE` reading, scaled linearly; full credit when no battery sensor is configured |
+| Active Anomalies | 15 | Deduct 3 points per active anomaly, capped at 15 points |
+| Critical Incidents | 10 | Deduct 5 points per unresolved critical incident, capped at 10 points |
 
-**Honest gap:** the product brief's Section 5.4 also calls for active-anomaly and critical-incident inputs. Neither `Anomaly` nor `Incident` exists yet (Phase 5). Rather than reserve unused headroom or invent a placeholder penalty, the four factors above intentionally sum to the full 100 points on their own. When Phase 5 ships those entities, this formula will be **rebalanced** (every factor's weight revisited, not just a fifth factor appended) — see `DeviceHealthCalculator`'s Javadoc in `sentinel-core`, which is the authoritative, always-current specification of this calculation.
+The calculation is performed on demand. Counts come from persisted active anomalies and unresolved critical incidents; disabled and archived devices are not included in the active fleet health score.
 
 ## 1.8 Connectivity monitoring (Phase 4)
 
-`ConnectivityMonitor.sweep()` marks an `ONLINE` device `OFFLINE` once it misses its heartbeat window (default 2 minutes — deliberately longer than the health calculator's 30-minute telemetry-staleness window, since changing `DeviceStatus` is a stronger claim than scoring lower on one factor). In `sentinel-backend`, `ConnectivityMonitorScheduler` drives this sweep every 30 seconds via Spring's `@Scheduled` — a different scheduling mechanism from `SimulationRunner`'s hand-rolled `ScheduledExecutorService`, deliberately: see that scheduler's Javadoc for why each is the right tool for its respective job.
+`ConnectivityMonitor.sweep()` marks an `ONLINE` device `OFFLINE` once it misses its heartbeat window (default 2 minutes, shorter than the health calculator's 30-minute telemetry-staleness window). In `sentinel-backend`, `ConnectivityMonitorScheduler` drives this sweep every 30 seconds via Spring's `@Scheduled` — a different scheduling mechanism from `SimulationRunner`'s hand-rolled `ScheduledExecutorService`, deliberately: see that scheduler's Javadoc for why each is the right tool for its respective job.
 
-## 2. Planned full model (not yet implemented)
+## 2. Phase 5 anomaly and incident model
 
-The complete domain model from the product brief, for forward reference. These entities do not exist in code yet; they are documented here so the Phase 1 schema design doesn't paint the implemented tables into a corner.
+`Anomaly` is a persisted detection record keyed for correlation by device, sensor and rule. Repeated detections update occurrence count, last-detected time, explanation, and telemetry event references. Detection settings are bound from `sentinel.anomaly-detection` in `application.yml`; the read-only rules endpoint exposes the settings currently in use.
+
+`Incident` is an operator-facing aggregate correlated to the detected condition. It preserves lifecycle transitions, assignment, comments, and ordered history entries in element-collection tables. A repeated condition updates/reopens the existing incident rather than creating duplicate incident records. Flyway V3 creates `anomalies`, `incidents`, their ordered event/anomaly references, comments, and history.
+
+## 3. Planned model for future phases
+
+The remaining planned entities are documented here for forward reference.
 
 | Entity | Introduced in | Purpose |
 |---|---|---|
-| `Simulation` | Phase 3 | Tracks a running/paused/stopped virtual device simulation: scenario, interval, generated/processed/failed counts, random seed. |
-| `TelemetryEvent` | Phase 3 | A single sensor reading passing through the shared processing pipeline (simulated or, eventually, real). |
-| `Anomaly` | Phase 5 | A detected rule violation: device, sensor, rule, severity, observed value, expected range, explanation. |
-| `Incident` | Phase 5 | Correlates one or more anomalies into one operator-facing incident with a lifecycle (OPEN → ACKNOWLEDGED → INVESTIGATING → RESOLVED, with REOPENED). |
 | `DeviceCommand` | Phase 6 | A simulated command sent to a device (restart, change interval, enable/disable sensor, diagnostics) with accepted/executed/failed/timed-out status. |
-| `IncidentComment`, `IncidentHistory`, `AuditEvent` | Phase 5–7 | Supporting records for incident collaboration and audit trails. |
+| `AuditEvent` | Phase 7 | Cross-domain audit records for security-sensitive and administrative operations. |
 
 Full relationships between these and `Device`/`Sensor` will be added to this document as each phase implements them — this document is updated alongside the code, not written speculatively ahead of it.

@@ -44,10 +44,17 @@ public final class TelemetryProcessingService {
 
     private final DeviceRepository deviceRepository;
     private final TelemetryRepository telemetryRepository;
+    private final TelemetryEventObserver eventObserver;
 
     public TelemetryProcessingService(DeviceRepository deviceRepository, TelemetryRepository telemetryRepository) {
+        this(deviceRepository, telemetryRepository, TelemetryEventObserver.noop());
+    }
+
+    public TelemetryProcessingService(DeviceRepository deviceRepository, TelemetryRepository telemetryRepository,
+                                      TelemetryEventObserver eventObserver) {
         this.deviceRepository = Objects.requireNonNull(deviceRepository, "deviceRepository must not be null");
         this.telemetryRepository = Objects.requireNonNull(telemetryRepository, "telemetryRepository must not be null");
+        this.eventObserver = Objects.requireNonNull(eventObserver, "eventObserver must not be null");
     }
 
     public TelemetryProcessingResult process(DeviceId deviceId, SensorId sensorId, double value,
@@ -75,11 +82,17 @@ public final class TelemetryProcessingService {
             return new TelemetryProcessingResult.Duplicate(candidate);
         }
 
-        boolean outOfOrder = telemetryRepository.findLatestForSensor(sensorId)
+        Optional<TelemetryEvent> previousEvent = telemetryRepository.findLatestForSensor(sensorId);
+        boolean outOfOrder = previousEvent
                 .map(latest -> candidate.eventTimestamp().isBefore(latest.eventTimestamp().minus(OUT_OF_ORDER_TOLERANCE)))
                 .orElse(false);
 
         TelemetryEvent saved = telemetryRepository.save(candidate);
+        device.recordHeartbeat(saved.receivedAt());
+        deviceRepository.save(device);
+        if (!outOfOrder) {
+            eventObserver.onAccepted(device, sensor, saved, previousEvent);
+        }
 
         return outOfOrder
                 ? new TelemetryProcessingResult.AcceptedOutOfOrder(saved)

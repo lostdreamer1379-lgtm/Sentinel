@@ -27,13 +27,13 @@ import java.util.Optional;
  *
  * <h2>Scoring breakdown (100 points total)</h2>
  * <ul>
- *   <li><b>Connectivity (40 points)</b> — full marks if {@link DeviceStatus#ONLINE},
+ *   <li><b>Connectivity (30 points)</b> — full marks if {@link DeviceStatus#ONLINE},
  *   zero if {@link DeviceStatus#OFFLINE}, half credit if {@link DeviceStatus#PENDING}
  *   (never connected yet is not as bad as having connected and then gone
  *   silent, but it is not full health either). {@link DeviceStatus#DISABLED}
  *   and {@link DeviceStatus#ARCHIVED} devices are not scored at all — see
  *   {@link #calculate}.</li>
- *   <li><b>Recent telemetry (25 points)</b> — full marks if the most recent
+ *   <li><b>Recent telemetry (20 points)</b> — full marks if the most recent
  *   telemetry event (across any of the device's sensors) arrived within
  *   {@link #RECENT_TELEMETRY_FRESH_WINDOW}; linearly decaying credit out to
  *   {@link #RECENT_TELEMETRY_STALE_WINDOW}, zero beyond that or if there is
@@ -41,39 +41,32 @@ import java.util.Optional;
  *   status: a device can be nominally ONLINE (recent heartbeat) while its
  *   telemetry has gone stale for other reasons, and this factor is what
  *   surfaces that distinction instead of double-counting connectivity.</li>
- *   <li><b>Sensor status (20 points)</b> — the fraction of the device's
+ *   <li><b>Sensor status (15 points)</b> — the fraction of the device's
  *   configured sensors that are enabled. A device with several sensors
  *   disabled is operating in a degraded state even if it is perfectly
  *   connected.</li>
- *   <li><b>Battery (15 points)</b> — if the device has one or more
+ *   <li><b>Battery (10 points)</b> — if the device has one or more
  *   {@link MetricType#BATTERY_PERCENTAGE} sensors, this factor reflects the
  *   lowest recent reading among them (scaled linearly: 100% battery = full
- *   15 points, 0% = zero). If the device has no battery sensor at all
+ *   10 points, 0% = zero). If the device has no battery sensor at all
  *   (mains-powered, or simply not modeled), this factor contributes its
- *   full 15 points by default — the absence of a battery sensor is not
+ *   full 10 points by default — the absence of a battery sensor is not
  *   itself a health problem.</li>
+ *   <li><b>Active anomalies (15 points)</b> — deduct 3 points per active
+ *   anomaly, capped at the factor maximum; severity and explanations remain
+ *   visible as separate anomaly records.</li>
+ *   <li><b>Critical incidents (10 points)</b> — deduct 5 points per
+ *   unresolved critical incident, capped at the factor maximum.</li>
  * </ul>
- *
- * <h2>Deliberately not yet included (honest gap, not a bug)</h2>
- * <p>The product brief's Section 5.4 also lists "active anomalies" and
- * "critical incidents" as health inputs. Neither {@code Anomaly} nor
- * {@code Incident} exists yet — those are Phase 5. Rather than invent a
- * placeholder anomaly/incident penalty now (which would be exactly the
- * "arbitrary" scoring this class exists to avoid), this calculator uses
- * only the four factors above, and its total intentionally sums to the
- * full 100 points without reserving unused headroom for the Phase 5
- * factors. When Phase 5 adds anomaly/incident penalties, this formula will
- * be rebalanced (new weights for all factors, documented here, in
- * {@code docs/DATA_MODEL.md}, and in that phase's
- * {@code docs/phases/PHASE_5.md}) rather than bolted on as a 101-point
- * scale or similar — see {@code docs/ROADMAP.md}'s Phase 5 preview.</p>
  */
 public final class DeviceHealthCalculator {
 
-    private static final int CONNECTIVITY_MAX = 40;
-    private static final int TELEMETRY_MAX = 25;
-    private static final int SENSOR_STATUS_MAX = 20;
-    private static final int BATTERY_MAX = 15;
+    private static final int CONNECTIVITY_MAX = 30;
+    private static final int TELEMETRY_MAX = 20;
+    private static final int SENSOR_STATUS_MAX = 15;
+    private static final int BATTERY_MAX = 10;
+    private static final int ANOMALIES_MAX = 15;
+    private static final int CRITICAL_INCIDENTS_MAX = 10;
 
     private static final Duration RECENT_TELEMETRY_FRESH_WINDOW = Duration.ofMinutes(5);
     private static final Duration RECENT_TELEMETRY_STALE_WINDOW = Duration.ofMinutes(30);
@@ -91,17 +84,44 @@ public final class DeviceHealthCalculator {
      *            {@code Instant.now()}, so this method is deterministic and testable)
      */
     public DeviceHealth calculate(Device device, Map<com.sentinel.core.sensor.SensorId, TelemetryEvent> latestEventPerSensor, Instant now) {
+        return calculate(device, latestEventPerSensor, now, 0, 0);
+    }
+
+    public DeviceHealth calculate(Device device,
+                                  Map<com.sentinel.core.sensor.SensorId, TelemetryEvent> latestEventPerSensor,
+                                  Instant now, long activeAnomalyCount, long activeCriticalIncidentCount) {
+        if (activeAnomalyCount < 0 || activeCriticalIncidentCount < 0) {
+            throw new IllegalArgumentException("Active anomaly and incident counts must not be negative");
+        }
         List<HealthFactor> factors = new ArrayList<>();
 
         factors.add(connectivityFactor(device));
         factors.add(telemetryFreshnessFactor(latestEventPerSensor, now));
         factors.add(sensorStatusFactor(device));
         factors.add(batteryFactor(device, latestEventPerSensor));
+        factors.add(anomalyFactor(activeAnomalyCount));
+        factors.add(criticalIncidentFactor(activeCriticalIncidentCount));
 
         int total = factors.stream().mapToInt(HealthFactor::points).sum();
         int clamped = Math.max(0, Math.min(100, total));
 
         return new DeviceHealth(device.id(), clamped, factors);
+    }
+
+    private HealthFactor anomalyFactor(long activeAnomalyCount) {
+        int deduction = (int) Math.min(ANOMALIES_MAX, activeAnomalyCount * 3);
+        int points = ANOMALIES_MAX - deduction;
+        return new HealthFactor("Active Anomalies", points, ANOMALIES_MAX,
+                activeAnomalyCount == 0 ? "No active anomalies"
+                        : activeAnomalyCount + " active anomalies; 3 points deducted per anomaly, capped at 15");
+    }
+
+    private HealthFactor criticalIncidentFactor(long criticalIncidentCount) {
+        int deduction = (int) Math.min(CRITICAL_INCIDENTS_MAX, criticalIncidentCount * 5);
+        int points = CRITICAL_INCIDENTS_MAX - deduction;
+        return new HealthFactor("Critical Incidents", points, CRITICAL_INCIDENTS_MAX,
+                criticalIncidentCount == 0 ? "No unresolved critical incidents"
+                        : criticalIncidentCount + " unresolved critical incidents; 5 points deducted per incident, capped at 10");
     }
 
     private HealthFactor connectivityFactor(Device device) {

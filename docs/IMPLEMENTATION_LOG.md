@@ -193,10 +193,12 @@ Append-only log of what was actually implemented, batch by batch, and how it was
 - `javac --release 21` compiled cleanly.
 - New `HealthVerificationHarness` (13 scenarios at this point) executed with plain `java`. **13/13 passed, first run.**
 
+---
+
 ### Batch 2 — `sentinel-core` connectivity monitor
 
 **Implemented:**
-- `ConnectivityMonitor` — framework-free sweep logic marking an `ONLINE` device `OFFLINE` once it misses its heartbeat window (default 2 minutes, deliberately longer than the health calculator's 30-minute telemetry staleness window — see its Javadoc for why going offline is a stronger claim than merely scoring lower on one factor). This is the class that gives Phase 3's `DeviceDisconnectionScenario` something to actually exercise: a simulation running that scenario stops advancing `lastSeenAt`, which this sweep now detects.
+- `ConnectivityMonitor` — framework-free sweep logic marking an `ONLINE` device `OFFLINE` once it misses its heartbeat window (default 2 minutes, deliberately shorter than the health calculator's 30-minute telemetry staleness window — see its Javadoc for why going offline is a stronger claim than merely scoring lower on one factor). This is the class that gives Phase 3's `DeviceDisconnectionScenario` something to actually exercise: a simulation running that scenario stops advancing `lastSeenAt`, which this sweep now detects.
 - Tests: `ConnectivityMonitorTest` — 5 scenarios (stale device marked offline, recent heartbeat untouched, PENDING device untouched, already-OFFLINE not re-transitioned, DISABLED/ARCHIVED ignored).
 
 **Verified:**
@@ -252,4 +254,23 @@ Append-only log of what was actually implemented, batch by batch, and how it was
 
 ---
 
-*Next entry begins with Phase 5, Batch 1.*
+## Phase 5 — Anomaly Detection and Incident Management
+
+**Implemented:**
+- Added framework-independent anomaly/incident entities, IDs, rule and lifecycle enums, query/repository ports, detection configuration, and application services to `sentinel-core`.
+- Added deterministic rules for configured sensor thresholds, spikes, sustained violations, sensor range malfunctions, battery depletion, stale telemetry, and missed heartbeats. Repeat detections correlate by device/sensor/rule and retain counts and telemetry-event references.
+- Wired the detector to accepted in-order telemetry and a scheduled stale/missed-heartbeat sweep. Added configurable `sentinel.anomaly-detection` settings and `GET /api/v1/anomaly-rules`.
+- Added incident creation/correlation, escalation, reopen behavior, lifecycle transitions, assignment, comments, and ordered history. Added JPA entities, repositories/adapters, transaction wrapper, DTOs, filtered APIs, and Flyway V3 schema.
+- Rebalanced device health into six explained factors totaling 100 points: connectivity 30, telemetry 20, sensor status 15, battery 10, active anomalies 15, critical incidents 10.
+- Replaced the Incidents placeholder with incident/anomaly views, filters, details, lifecycle controls, assignment, comments, timeline, and detection-rule settings. Added typed frontend API functions, React Query hooks, and API contract tests. Replaced the native filter selects with a keyboard-accessible dark listbox dropdown to avoid the browser's mismatched blue option menu.
+- Corrected the `/api/v1/telemetry` 500 root cause found during local startup: Spring could not infer unnamed request parameter names without compiler parameter metadata. Controller path/query annotations now specify explicit names; unexpected server errors are logged with stack traces while API responses remain generic.
+- Updated the Phase 5 status/version endpoint, README, roadmap, data model, project guide, and this phase record.
+
+**Verified:**
+- `mvn -pl sentinel-core test` — **118 tests passed**.
+- `mvn -pl sentinel-backend -am -DskipTests compile` — success against real Spring/JPA dependencies.
+- `mvn -f sentinel-backend\pom.xml -Dtest=StatusControllerTest test` — **1 test passed** after updating the stale Phase 1 status assertion.
+- Started a Phase 5 Spring instance on port 8081 against an isolated PostgreSQL database. Flyway applied V1–V3 and Hibernate schema validation passed; health, anomaly rules, and incident APIs returned successfully.
+- End-to-end HTTP exercise created a device and sensor, ran a threshold-crossing simulation, retrieved persisted anomaly-linked incidents and telemetry references, performed acknowledge → investigate → assign → comment → resolve → reopen, and queried the updated device health score. The temporary server and isolated database were stopped and removed.
+- Frontend `npm test -- --run` — **32 tests passed**; `npm run build` — TypeScript check and production build succeeded.
+- The full backend test run under Java 25 is blocked by 14 Mockito/Byte Buddy mock-initialization errors (the pinned Byte Buddy supports Java through 23). The stale status assertion was fixed and its focused test passes; run the full backend suite under Java 21.

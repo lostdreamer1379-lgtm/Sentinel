@@ -4,6 +4,16 @@ import com.sentinel.core.device.Device;
 import com.sentinel.core.device.DeviceId;
 import com.sentinel.core.device.DeviceRepository;
 import com.sentinel.core.device.DeviceType;
+import com.sentinel.core.anomaly.Anomaly;
+import com.sentinel.core.anomaly.AnomalyId;
+import com.sentinel.core.anomaly.AnomalyQuery;
+import com.sentinel.core.anomaly.AnomalyRepository;
+import com.sentinel.core.anomaly.AnomalyRule;
+import com.sentinel.core.anomaly.AnomalySeverity;
+import com.sentinel.core.incident.Incident;
+import com.sentinel.core.incident.IncidentId;
+import com.sentinel.core.incident.IncidentQuery;
+import com.sentinel.core.incident.IncidentRepository;
 import com.sentinel.core.exception.EntityNotFoundException;
 import com.sentinel.core.sensor.MetricType;
 import com.sentinel.core.sensor.Sensor;
@@ -43,7 +53,8 @@ class DeviceMonitoringServiceTest {
     void setUp() {
         deviceRepository = new FakeDeviceRepository();
         telemetryRepository = new FakeTelemetryRepository();
-        service = new DeviceMonitoringService(deviceRepository, telemetryRepository, new DeviceHealthCalculator());
+        service = new DeviceMonitoringService(deviceRepository, telemetryRepository, new DeviceHealthCalculator(),
+                new EmptyAnomalyRepository(), new EmptyIncidentRepository());
     }
 
     @Test
@@ -152,5 +163,21 @@ class DeviceMonitoringServiceTest {
         public TelemetryAggregate aggregate(SensorId sensorId, Instant windowStart, Instant windowEnd) {
             return TelemetryAggregate.empty(sensorId, windowStart, windowEnd);
         }
+    }
+
+    private static final class EmptyAnomalyRepository implements AnomalyRepository {
+        @Override public Anomaly save(Anomaly anomaly) { return anomaly; }
+        @Override public Optional<Anomaly> findById(AnomalyId id) { return Optional.empty(); }
+        @Override public Optional<Anomaly> findActiveByCorrelationKey(String correlationKey) { return Optional.empty(); }
+        @Override public List<Anomaly> findAll(AnomalyQuery query) { return List.of(); }
+        @Override public List<Anomaly> findActiveByDevice(DeviceId deviceId) { return List.of(); }
+    }
+
+    private static final class EmptyIncidentRepository implements IncidentRepository {
+        @Override public Incident save(Incident incident) { return incident; }
+        @Override public Optional<Incident> findById(IncidentId id) { return Optional.empty(); }
+        @Override public Optional<Incident> findByCorrelationKey(String correlationKey) { return Optional.empty(); }
+        @Override public List<Incident> findAll(IncidentQuery query) { return List.of(); }
+        @Override public long countActiveCriticalByDevice(DeviceId deviceId) { return 0; }
     }
 }

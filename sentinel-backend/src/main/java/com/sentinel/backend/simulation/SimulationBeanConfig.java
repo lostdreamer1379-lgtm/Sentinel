@@ -1,6 +1,7 @@
 package com.sentinel.backend.simulation;
 
 import com.sentinel.core.device.DeviceRepository;
+import com.sentinel.core.anomaly.AnomalyDetectionService;
 import com.sentinel.core.simulation.SimulationManagementService;
 import com.sentinel.core.telemetry.TelemetryProcessingService;
 import com.sentinel.core.telemetry.TelemetryRepository;
@@ -39,7 +40,8 @@ public class SimulationBeanConfig {
     @Bean
     public TelemetryProcessingService telemetryProcessingService(
             DeviceRepository deviceRepository,
-            TelemetryRepository telemetryRepository) {
-        return new TelemetryProcessingService(deviceRepository, telemetryRepository);
+            TelemetryRepository telemetryRepository,
+            AnomalyDetectionService anomalyDetectionService) {
+        return new TelemetryProcessingService(deviceRepository, telemetryRepository, anomalyDetectionService);
     }
 }

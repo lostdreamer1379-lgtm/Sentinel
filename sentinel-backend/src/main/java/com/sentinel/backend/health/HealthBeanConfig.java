@@ -1,9 +1,11 @@
 package com.sentinel.backend.health;
 
+import com.sentinel.core.anomaly.AnomalyRepository;
 import com.sentinel.core.device.DeviceRepository;
 import com.sentinel.core.health.ConnectivityMonitor;
 import com.sentinel.core.health.DeviceHealthCalculator;
 import com.sentinel.core.health.DeviceMonitoringService;
+import com.sentinel.core.incident.IncidentRepository;
 import com.sentinel.core.telemetry.TelemetryRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,8 +30,11 @@ public class HealthBeanConfig {
     @Bean
     public DeviceMonitoringService deviceMonitoringService(DeviceRepository deviceRepository,
                                                               TelemetryRepository telemetryRepository,
-                                                              DeviceHealthCalculator deviceHealthCalculator) {
-        return new DeviceMonitoringService(deviceRepository, telemetryRepository, deviceHealthCalculator);
+                                                              DeviceHealthCalculator deviceHealthCalculator,
+                                                              AnomalyRepository anomalyRepository,
+                                                              IncidentRepository incidentRepository) {
+        return new DeviceMonitoringService(deviceRepository, telemetryRepository, deviceHealthCalculator,
+                anomalyRepository, incidentRepository);
     }
 
     @Bean

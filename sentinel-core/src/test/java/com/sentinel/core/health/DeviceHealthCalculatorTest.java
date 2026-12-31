@@ -67,7 +67,7 @@ class DeviceHealthCalculatorTest {
             DeviceHealth health = calculator.calculate(device, Map.of(), now);
 
             DeviceHealth.HealthFactor connectivity = factor(health, "Connectivity");
-            assertThat(connectivity.points()).isEqualTo(20);
+            assertThat(connectivity.points()).isEqualTo(15);
         }
     }
 
@@ -114,7 +114,7 @@ class DeviceHealthCalculatorTest {
             DeviceHealth health = calculator.calculate(device, Map.of(sensor.id(), event), now);
 
             int points = factor(health, "Recent Telemetry").points();
-            assertThat(points).isBetween(1, 24); // strictly between 0 and max (25), i.e. partial credit
+            assertThat(points).isBetween(1, 19); // strictly between 0 and max (20), i.e. partial credit
         }
     }
 
@@ -129,7 +129,7 @@ class DeviceHealthCalculatorTest {
 
             DeviceHealth health = calculator.calculate(device, Map.of(), now);
 
-            assertThat(factor(health, "Sensor Status").points()).isEqualTo(20);
+            assertThat(factor(health, "Sensor Status").points()).isEqualTo(15);
         }
 
         @Test
@@ -144,7 +144,7 @@ class DeviceHealthCalculatorTest {
 
             DeviceHealth health = calculator.calculate(device, Map.of(), now);
 
-            assertThat(factor(health, "Sensor Status").points()).isEqualTo(10);
+            assertThat(factor(health, "Sensor Status").points()).isEqualTo(8); // half of 15 rounds to nearest int
         }
     }
 
@@ -159,7 +159,7 @@ class DeviceHealthCalculatorTest {
 
             DeviceHealth health = calculator.calculate(device, Map.of(), now);
 
-            assertThat(factor(health, "Battery").points()).isEqualTo(15);
+            assertThat(factor(health, "Battery").points()).isEqualTo(10);
         }
 
         @Test
@@ -173,7 +173,7 @@ class DeviceHealthCalculatorTest {
 
             DeviceHealth health = calculator.calculate(device, Map.of(battery.id(), event), now);
 
-            assertThat(factor(health, "Battery").points()).isEqualTo(3); // 20% of 15 = 3
+            assertThat(factor(health, "Battery").points()).isEqualTo(2); // 20% of 10 = 2
         }
 
         @Test
@@ -217,7 +217,19 @@ class DeviceHealthCalculatorTest {
             DeviceHealth health = calculator.calculate(device, Map.of(), now);
 
             assertThat(health.factors()).extracting(DeviceHealth.HealthFactor::name)
-                    .containsExactlyInAnyOrder("Connectivity", "Recent Telemetry", "Sensor Status", "Battery");
+                    .containsExactlyInAnyOrder("Connectivity", "Recent Telemetry", "Sensor Status", "Battery",
+                            "Active Anomalies", "Critical Incidents");
+        }
+
+        @Test
+        @DisplayName("active anomalies and critical incidents apply documented penalties")
+        void anomalyAndIncidentPenaltiesAreIncluded() {
+            Device device = Device.register("Gateway 1", null, DeviceType.GATEWAY, null, Set.of());
+
+            DeviceHealth health = calculator.calculate(device, Map.of(), now, 2, 1);
+
+            assertThat(factor(health, "Active Anomalies").points()).isEqualTo(9);
+            assertThat(factor(health, "Critical Incidents").points()).isEqualTo(5);
         }
     }
 

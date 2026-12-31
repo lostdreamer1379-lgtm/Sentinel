@@ -113,6 +113,25 @@ class TelemetryProcessingServiceTest {
 
             assertThat(result).isInstanceOf(TelemetryProcessingResult.Accepted.class);
             assertThat(telemetryRepository.findLatestForSensor(sensor.id())).isPresent();
+            assertThat(device.status()).isEqualTo(DeviceStatus.ONLINE);
+            assertThat(device.lastSeenAt()).isPresent();
+        }
+
+        @Test
+        @DisplayName("sends accepted in-order events to the observer with the previous event")
+        void notifiesObserverWithPreviousEvent() {
+            List<Optional<TelemetryEvent>> previousEvents = new ArrayList<>();
+            TelemetryProcessingService observingService = new TelemetryProcessingService(
+                    deviceRepository, telemetryRepository,
+                    (observedDevice, observedSensor, event, previous) -> previousEvents.add(previous));
+            Instant start = Instant.now();
+
+            observingService.process(device.id(), sensor.id(), 22.0, start, 1L, TelemetrySource.SIMULATOR);
+            observingService.process(device.id(), sensor.id(), 23.0, start.plusSeconds(1), 2L, TelemetrySource.SIMULATOR);
+
+            assertThat(previousEvents).hasSize(2);
+            assertThat(previousEvents.get(0)).isEmpty();
+            assertThat(previousEvents.get(1)).isPresent();
         }
 
         @Test
