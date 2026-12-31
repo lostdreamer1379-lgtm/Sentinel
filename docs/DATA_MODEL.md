@@ -2,11 +2,11 @@
 
 ## 1. Implemented model
 
-The current PostgreSQL schema is managed by Flyway migrations V1–V3. Domain entities and services live in `sentinel-core`; Spring/JPA persistence adapters live in `sentinel-backend`.
+The current PostgreSQL schema is managed by Flyway migrations V1–V4. Domain entities and services live in `sentinel-core`; Spring/JPA persistence adapters live in `sentinel-backend`.
 
 ### 1.1 Device and sensor tables
 
-V1 creates the device, tag, and sensor tables. V2 adds simulations and telemetry events. V3 adds anomalies, incidents, their ordered references, comments, and history.
+V1 creates the device, tag, and sensor tables. V2 adds simulations and telemetry events. V3 adds anomalies, incidents, their ordered references, comments, and history. V4 adds persisted simulated device commands.
 
 ```mermaid
 erDiagram
@@ -114,13 +114,18 @@ The calculation is performed on demand. Counts come from persisted active anomal
 
 `Incident` is an operator-facing aggregate correlated to the detected condition. It preserves lifecycle transitions, assignment, comments, and ordered history entries in element-collection tables. A repeated condition updates/reopens the existing incident rather than creating duplicate incident records. Flyway V3 creates `anomalies`, `incidents`, their ordered event/anomaly references, comments, and history.
 
-## 3. Planned model for future phases
+## 3. Phase 6 device command model
+
+V4 creates `device_commands`, containing a device ID, command type, lifecycle status, JSON parameters, timestamps, response, and failure reason. `DeviceCommand` is a framework-independent aggregate in `sentinel-core`; `JpaDeviceCommandRepositoryAdapter` serializes parameters and persists status transitions through Spring Data JPA.
+
+Command types: `REQUEST_STATUS`, `CHANGE_REPORTING_INTERVAL`, `RESTART_DEVICE`, `ENABLE_SENSOR`, `DISABLE_SENSOR`, `REQUEST_DIAGNOSTICS`, and `CHANGE_SIMULATION_SCENARIO`. Command statuses: `ACCEPTED`, `EXECUTED`, `FAILED`, `TIMED_OUT`.
+
+## 4. Planned model for future phases
 
 The remaining planned entities are documented here for forward reference.
 
 | Entity | Introduced in | Purpose |
 |---|---|---|
-| `DeviceCommand` | Phase 6 | A simulated command sent to a device (restart, change interval, enable/disable sensor, diagnostics) with accepted/executed/failed/timed-out status. |
 | `AuditEvent` | Phase 7 | Cross-domain audit records for security-sensitive and administrative operations. |
 
 Full relationships between these and `Device`/`Sensor` will be added to this document as each phase implements them — this document is updated alongside the code, not written speculatively ahead of it.

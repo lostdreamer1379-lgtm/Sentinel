@@ -9,13 +9,17 @@ Eight phases, each building on the previous. No phase begins until the prior pha
 | 3 | Telemetry Engine and Virtual Device Simulator | **Complete** | [PHASE_3.md](phases/PHASE_3.md) |
 | 4 | Monitoring, Device Health and Dashboard | **Complete** | [PHASE_4.md](phases/PHASE_4.md) |
 | 5 | Anomaly Detection and Incident Management | **Complete** | [PHASE_5.md](phases/PHASE_5.md) |
-| 6 | Concurrency, Performance and Device Operations | Not started | — |
+| 6 | Concurrency, Performance and Device Operations | **Complete** | [PHASE_6.md](phases/PHASE_6.md) |
 | 7 | Analytics, Security and Product Completion | Not started | — |
 | 8 | Final Audit, Testing, Documentation and Release | Not started | — |
 
 ## Phase 5 — Anomaly Detection and Incident Management
 
 Implemented end to end: deterministic anomaly rules and persisted records, correlated incident lifecycle and audit history, filtered REST APIs, scheduled stale/missed-heartbeat detection, an operator incident/anomaly UI, and the rebalanced six-factor device-health calculation. Verification details and the remaining backend test/runtime caveats are in [PHASE_5.md](phases/PHASE_5.md).
+
+## Phase 6 — Concurrency, Performance and Device Operations
+
+Implemented end to end: bounded telemetry ingestion, managed worker consumers, backpressure and latency metrics, persisted and asynchronously executed simulated device commands, command lifecycle history, live frontend metrics, and restart reconciliation for persisted running simulations.
 
 ## Dependency notes carried forward
 

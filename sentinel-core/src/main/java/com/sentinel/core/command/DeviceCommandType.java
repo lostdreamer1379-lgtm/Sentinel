@@ -1,0 +1,11 @@
+package com.sentinel.core.command;
+
+public enum DeviceCommandType {
+    REQUEST_STATUS,
+    CHANGE_REPORTING_INTERVAL,
+    RESTART_DEVICE,
+    ENABLE_SENSOR,
+    DISABLE_SENSOR,
+    REQUEST_DIAGNOSTICS,
+    CHANGE_SIMULATION_SCENARIO
+}

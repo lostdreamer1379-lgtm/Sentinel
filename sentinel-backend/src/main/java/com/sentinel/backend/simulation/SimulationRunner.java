@@ -8,12 +8,15 @@ import com.sentinel.core.simulation.Simulation;
 import com.sentinel.core.simulation.SimulationId;
 import com.sentinel.core.simulation.SimulationManagementService;
 import com.sentinel.core.simulation.SimulationScenario;
+import com.sentinel.core.simulation.SimulationStatus;
 import com.sentinel.core.telemetry.TelemetryProcessingResult;
-import com.sentinel.core.telemetry.TelemetryProcessingService;
 import com.sentinel.core.telemetry.TelemetrySource;
+import com.sentinel.backend.telemetry.TelemetryIngestionEngine;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -100,15 +103,15 @@ public class SimulationRunner {
 
     private final SimulationManagementService simulationManagementService;
     private final DeviceRepository deviceRepository;
-    private final TelemetryProcessingService telemetryProcessingService;
+    private final TelemetryIngestionEngine ingestionEngine;
     private final ScenarioFactory scenarioFactory = new ScenarioFactory();
 
     public SimulationRunner(SimulationManagementService simulationManagementService,
                              DeviceRepository deviceRepository,
-                             TelemetryProcessingService telemetryProcessingService) {
+                             TelemetryIngestionEngine ingestionEngine) {
         this.simulationManagementService = simulationManagementService;
         this.deviceRepository = deviceRepository;
-        this.telemetryProcessingService = telemetryProcessingService;
+        this.ingestionEngine = ingestionEngine;
     }
 
     /**
@@ -167,6 +170,24 @@ public class SimulationRunner {
     }
 
     /**
+     * Reconciles persisted RUNNING simulations after an application restart.
+     * PAUSED and terminal simulations are intentionally not rescheduled.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void reconcilePersistedSimulations() {
+        int resumed = 0;
+        for (Simulation simulation : simulationManagementService.listSimulations()) {
+            if (simulation.status() == SimulationStatus.RUNNING) {
+                start(simulation.id(), simulation.interval().toMillis());
+                resumed++;
+            }
+        }
+        if (resumed > 0) {
+            log.info("Reconciled {} persisted RUNNING simulation(s)", resumed);
+        }
+    }
+
+    /**
      * One scheduled tick for one simulation: generate a candidate value
      * from the simulation's configured scenario, run it through the shared
      * {@link TelemetryProcessingService} pipeline (never bypassed — this is
@@ -204,7 +225,7 @@ public class SimulationRunner {
                     continue;
                 }
                 scenario.nextValue(sensor, tickIndex, random).ifPresent(value -> {
-                    TelemetryProcessingResult result = telemetryProcessingService.process(
+                    TelemetryProcessingResult result = ingestionEngine.submitAndWait(
                             device.id(), sensor.id(), value, Instant.now(), tickIndex, TelemetrySource.SIMULATOR);
                     recordOutcome(simulationId, result);
                 });

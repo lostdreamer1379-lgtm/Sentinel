@@ -9,10 +9,12 @@ import { SimulationCard } from "@/components/simulator/SimulationCard";
 import { CreateSimulationForm } from "@/components/simulator/CreateSimulationForm";
 import { useSimulations } from "@/hooks/useSimulations";
 import { useDevices } from "@/hooks/useDevices";
+import { useProcessingMetrics } from "@/hooks/useProcessingMetrics";
 
 export function SimulatorPage() {
   const { data: simulations, isLoading: simulationsLoading, isError: simulationsError } = useSimulations();
   const { data: devices, isLoading: devicesLoading } = useDevices();
+  const { data: processingMetrics } = useProcessingMetrics();
   const [createOpen, setCreateOpen] = useState(false);
 
   const isLoading = simulationsLoading || devicesLoading;
@@ -50,6 +52,32 @@ export function SimulatorPage() {
           />
         )}
       </Card>
+
+      {processingMetrics && (
+        <div className="mt-4">
+          <Card>
+            <CardHeader title="Processing performance" subtitle="Telemetry ingestion queue for live and historical measurements" />
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <div className="rounded-lg border border-border p-3">
+                <p className="text-[11px] uppercase text-text-secondary">Queue depth</p>
+                <p className="mt-1 text-lg font-semibold text-text-primary">{processingMetrics.queueDepth}/{processingMetrics.queueCapacity}</p>
+              </div>
+              <div className="rounded-lg border border-border p-3">
+                <p className="text-[11px] uppercase text-text-secondary">Workers</p>
+                <p className="mt-1 text-lg font-semibold text-text-primary">{processingMetrics.workerCount}</p>
+              </div>
+              <div className="rounded-lg border border-border p-3">
+                <p className="text-[11px] uppercase text-text-secondary">Average latency</p>
+                <p className="mt-1 text-lg font-semibold text-text-primary">{processingMetrics.averageLatencyMillis} ms</p>
+              </div>
+              <div className="rounded-lg border border-border p-3">
+                <p className="text-[11px] uppercase text-text-secondary">Rejected / duplicate</p>
+                <p className="mt-1 text-lg font-semibold text-text-primary">{processingMetrics.rejected} / {processingMetrics.duplicate}</p>
+              </div>
+            </div>
+          </Card>
+        </div>
+      )}
 
       {simulations && simulations.length > 0 && (
         <div className="mt-4 space-y-3">

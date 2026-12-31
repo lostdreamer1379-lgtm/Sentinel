@@ -274,3 +274,23 @@ Append-only log of what was actually implemented, batch by batch, and how it was
 - End-to-end HTTP exercise created a device and sensor, ran a threshold-crossing simulation, retrieved persisted anomaly-linked incidents and telemetry references, performed acknowledge → investigate → assign → comment → resolve → reopen, and queried the updated device health score. The temporary server and isolated database were stopped and removed.
 - Frontend `npm test -- --run` — **32 tests passed**; `npm run build` — TypeScript check and production build succeeded.
 - The full backend test run under Java 25 is blocked by 14 Mockito/Byte Buddy mock-initialization errors (the pinned Byte Buddy supports Java through 23). The stale status assertion was fixed and its focused test passes; run the full backend suite under Java 21.
+
+---
+
+## Phase 6 — Concurrency, Performance and Device Operations
+
+**Implemented:**
+- Added a bounded `ArrayBlockingQueue` telemetry ingestion engine with four fixed consumer threads, explicit queue saturation backpressure, bounded latency samples, worker counters, P95/P99 calculation, and `@PreDestroy` shutdown.
+- Routed `SimulationRunner` telemetry ticks through the queue and the existing `TelemetryProcessingService`.
+- Added startup reconciliation that reschedules persisted `RUNNING` simulations after `ApplicationReadyEvent`.
+- Added framework-independent `DeviceCommand` domain types, lifecycle transitions, repository port, and management service.
+- Added Flyway V4 command persistence and JPA mapper/adapter/repository integration.
+- Added asynchronous command execution for status, reporting interval, restart, sensor enable/disable, diagnostics, and scenario changes. Command execution is five-second timed and isolated in a managed four-thread pool.
+- Added command submission/history/detail REST endpoints and processing-metrics endpoint.
+- Replaced the Commands placeholder with real command controls and history, and added live queue/latency metrics to Commands and Simulator.
+- Updated status to version `0.6.0` and Phase 6.
+
+**Verified:**
+- `mvn -pl sentinel-core test` — **121 tests passed** after correcting the one assertion issue found in the new command unit test.
+- Backend `mvn -pl sentinel-backend -am -DskipTests compile` succeeds with real Spring/JPA dependencies.
+- Frontend `npm test -- --run` — **32 tests passed**; `npm run build` — TypeScript check and production build succeeded.

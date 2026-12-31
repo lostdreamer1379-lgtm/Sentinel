@@ -8,9 +8,9 @@ Sentinel: a Java-centric IoT device operations platform, built in 8 phases per t
 
 ## Current state (update this section at the end of every phase)
 
-- **Completed through:** Phase 5 (Anomaly Detection and Incident Management).
-- **In progress:** nothing — Phase 5 complete, awaiting approval to start Phase 6.
-- **First thing to do when resuming:** run the backend suite with Java 21 and `mvn -pl sentinel-backend -am verify`. Core tests pass; the backend currently compiles with real Spring/JPA dependencies but Mockito cannot run under the available Java 25 runtime because its pinned Byte Buddy only supports Java 23. See the Phase 5 entry in `docs/IMPLEMENTATION_LOG.md` for exact verification results and remaining runtime checks.
+- **Completed through:** Phase 6 (Concurrency, Performance and Device Operations).
+- **In progress:** nothing — Phase 6 complete, awaiting approval to start Phase 7.
+- **First thing to do when resuming:** run `mvn test` under Java 21, then `npm test -- --run` and `npm run build`. Review the Phase 6 entry in `docs/IMPLEMENTATION_LOG.md`.
 - **Also missing:** the Maven Wrapper (`mvnw`/`mvnw.cmd`) is not committed yet — generate it with `mvn -N io.takari:maven:wrapper -Dmaven=3.9.9`.
 - **Also note:** simulations do not survive a backend restart (unchanged from Phase 3). `DeviceHealthCalculator` sums to 100 using six documented factors; keep its Javadoc and `docs/DATA_MODEL.md` synchronized with future changes.
 
