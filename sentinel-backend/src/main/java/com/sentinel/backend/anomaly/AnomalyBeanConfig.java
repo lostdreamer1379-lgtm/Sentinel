@@ -22,7 +22,9 @@ public class AnomalyBeanConfig {
                                                             TelemetryRepository telemetry,
                                                             AnomalyRepository anomalies,
                                                             IncidentManagementService incidents,
-                                                            AnomalyDetectionProperties properties) {
-        return new AnomalyDetectionService(devices, telemetry, anomalies, incidents, properties.toConfig());
+                                                            AnomalyDetectionProperties properties,
+                                                            AnomalyIncidentScheduler incidentScheduler) {
+        return new AnomalyDetectionService(devices, telemetry, anomalies, incidents, properties.toConfig(),
+                incidentScheduler);
     }
 }

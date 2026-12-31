@@ -27,6 +27,7 @@ All roles may read API data. `ADMIN` and `OPERATOR` may mutate operational data.
 ## Monitoring and incidents
 
 - `GET /anomalies` accepts optional device, severity, and active filters; `GET /anomaly-rules` returns configured rules.
+- `GET /anomaly-scheduling` returns the live anomaly dispatch queue, selected scheduling mode/algorithm, measured processing metrics, and shadow estimates for FIFO, severity-with-aging, and per-device round-robin. `PUT /anomaly-scheduling` accepts `{ "mode": "AUTO"|"MANUAL", "algorithm": "FIFO"|"SEVERITY_AGING"|"DEVICE_ROUND_ROBIN" }`; selecting `MANUAL` pins the supplied algorithm, while `AUTO` returns control to adaptive selection. Manual selection is held in memory and resets to adaptive FIFO after backend restart.
 - `GET /incidents` accepts optional device, severity, and status filters; `GET /incidents/{id}` reads detail.
 - `POST /incidents/{id}/acknowledge`, `/investigate`, `/assign`, `/comments`, `/resolve`, `/reopen`. Actor and comment author are taken from the JWT, never from client-supplied identity fields.
 - `GET /analytics?window=24h|7d|30d` returns the persisted-data analytics response.

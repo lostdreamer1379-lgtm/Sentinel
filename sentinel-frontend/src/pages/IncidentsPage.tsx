@@ -1,17 +1,20 @@
 import { useState, type ReactNode } from "react";
 import { useAuth } from "@/auth/AuthContext";
-import { Activity, AlertTriangle, Check, Clock3, MessageSquare, ShieldAlert } from "lucide-react";
+import { Activity, AlertTriangle, Check, Clock3, Gauge, MessageSquare, ShieldAlert } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { AnomalySchedulingView } from "@/components/incidents/AnomalySchedulingView";
 import { DropdownSelect, type DropdownOption } from "@/components/ui/DropdownSelect";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FormField, inputClassName } from "@/components/ui/FormField";
 import { useDevices } from "@/hooks/useDevices";
 import { useAnomalies, useAnomalyRules, useIncident, useIncidentActions, useIncidents } from "@/hooks/useIncidents";
+import { useAnomalyScheduling, useUpdateAnomalyScheduling } from "@/hooks/useAnomalyScheduling";
 import type { Anomaly, Incident, IncidentSeverity, IncidentStatus } from "@/types/incident";
+import type { AnomalySchedulingAlgorithm } from "@/types/anomaly-scheduling";
 
-type View = "incidents" | "anomalies" | "rules";
+type View = "incidents" | "anomalies" | "rules" | "scheduling";
 
 const SEVERITY_OPTIONS: DropdownOption[] = [
   { value: "", label: "All severity" },
@@ -33,6 +36,7 @@ const ANOMALY_ACTIVITY_OPTIONS: DropdownOption[] = [
 ];
 
 export function IncidentsPage() {
+  const { user } = useAuth();
   const [view, setView] = useState<View>("incidents");
   const [severity, setSeverity] = useState<IncidentSeverity | "">("");
   const [status, setStatus] = useState<IncidentStatus | "">("");
@@ -55,6 +59,8 @@ export function IncidentsPage() {
     severity: anomalySeverity || undefined,
   }, view === "anomalies");
   const rulesQuery = useAnomalyRules(view === "rules");
+  const schedulingQuery = useAnomalyScheduling(view === "scheduling");
+  const schedulingUpdate = useUpdateAnomalyScheduling();
 
   return (
     <AppShell title="Incidents" subtitle="Investigate explainable anomalies and coordinate resolution">
@@ -67,6 +73,9 @@ export function IncidentsPage() {
         </ViewButton>
         <ViewButton active={view === "rules"} onClick={() => setView("rules")}>
           <ShieldAlert size={15} /> Detection rules
+        </ViewButton>
+        <ViewButton active={view === "scheduling"} onClick={() => setView("scheduling")}>
+          <Gauge size={15} /> Scheduling
         </ViewButton>
       </div>
 
@@ -170,6 +179,23 @@ export function IncidentsPage() {
             </div>
           )}
         </Card>
+      )}
+
+      {view === "scheduling" && (
+        <AnomalySchedulingView
+          snapshot={schedulingQuery.data}
+          isLoading={schedulingQuery.isLoading}
+          isError={schedulingQuery.isError}
+          isPending={schedulingUpdate.isPending}
+          updateError={schedulingUpdate.isError ? schedulingUpdate.error.message : undefined}
+          canManage={user?.role !== "VIEWER"}
+          onEnableAuto={() => schedulingUpdate.mutate({
+            mode: "AUTO",
+            algorithm: schedulingQuery.data?.selectedAlgorithm ?? "FIFO",
+          })}
+          onSelectAlgorithm={(algorithm: AnomalySchedulingAlgorithm) =>
+            schedulingUpdate.mutate({ mode: "MANUAL", algorithm })}
+        />
       )}
     </AppShell>
   );

@@ -29,18 +29,28 @@ public final class AnomalyDetectionService implements TelemetryEventObserver {
     private final DeviceRepository deviceRepository;
     private final TelemetryRepository telemetryRepository;
     private final AnomalyRepository anomalyRepository;
-    private final IncidentManagementService incidentManagementService;
+    private final AnomalyIncidentDispatcher incidentDispatcher;
     private final AnomalyDetectionConfig config;
 
     public AnomalyDetectionService(DeviceRepository deviceRepository, TelemetryRepository telemetryRepository,
                                    AnomalyRepository anomalyRepository,
                                    IncidentManagementService incidentManagementService,
                                    AnomalyDetectionConfig config) {
+        this(deviceRepository, telemetryRepository, anomalyRepository, incidentManagementService, config,
+                incidentManagementService::recordAnomaly);
+    }
+
+    public AnomalyDetectionService(DeviceRepository deviceRepository, TelemetryRepository telemetryRepository,
+                                   AnomalyRepository anomalyRepository,
+                                   IncidentManagementService incidentManagementService,
+                                   AnomalyDetectionConfig config,
+                                   AnomalyIncidentDispatcher incidentDispatcher) {
         this.deviceRepository = Objects.requireNonNull(deviceRepository, "deviceRepository must not be null");
         this.telemetryRepository = Objects.requireNonNull(telemetryRepository, "telemetryRepository must not be null");
         this.anomalyRepository = Objects.requireNonNull(anomalyRepository, "anomalyRepository must not be null");
-        this.incidentManagementService = Objects.requireNonNull(incidentManagementService,
+        Objects.requireNonNull(incidentManagementService,
                 "incidentManagementService must not be null");
+        this.incidentDispatcher = Objects.requireNonNull(incidentDispatcher, "incidentDispatcher must not be null");
         this.config = Objects.requireNonNull(config, "config must not be null");
     }
 
@@ -173,7 +183,7 @@ public final class AnomalyDetectionService implements TelemetryEventObserver {
                         candidate.observedValue(), candidate.expectedRange(), detectedAt, candidate.explanation(),
                         event == null ? null : event.id()));
         anomaly = anomalyRepository.save(anomaly);
-        incidentManagementService.recordAnomaly(anomaly, detectedAt);
+        incidentDispatcher.dispatch(anomaly, detectedAt);
     }
 
     private void resolve(com.sentinel.core.device.DeviceId deviceId, SensorId sensorId,
