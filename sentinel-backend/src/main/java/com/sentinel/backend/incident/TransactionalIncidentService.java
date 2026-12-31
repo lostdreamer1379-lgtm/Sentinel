@@ -24,6 +24,11 @@ class TransactionalIncidentService {
         return delegate.listIncidents(query);
     }
 
+    @Transactional
+    public void clearAll() {
+        delegate.deleteAllIncidents();
+    }
+
     @Transactional(readOnly = true)
     public Incident get(IncidentId id) {
         return delegate.getIncident(id);

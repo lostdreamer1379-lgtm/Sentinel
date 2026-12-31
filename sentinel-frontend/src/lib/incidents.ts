@@ -33,6 +33,10 @@ export function fetchIncidents(filters: IncidentFilters = {}): Promise<Incident[
   return apiFetch<Incident[]>(`/api/v1/incidents${toQueryString(filters)}`);
 }
 
+export function clearAllIncidents(): Promise<void> {
+  return apiFetch<void>("/api/v1/incidents", { method: "DELETE" });
+}
+
 export function fetchIncident(id: string): Promise<Incident> {
   return apiFetch<Incident>(`/api/v1/incidents/${id}`);
 }
@@ -43,6 +47,13 @@ export function fetchAnomalies(filters: AnomalyFilters = {}): Promise<Anomaly[]>
 
 export function fetchAnomalyRules(): Promise<AnomalyRuleSetting[]> {
   return apiFetch<AnomalyRuleSetting[]>("/api/v1/anomaly-rules");
+}
+
+export function updateAnomalyRule(rule: AnomalyRuleSetting["rule"], enabled: boolean): Promise<AnomalyRuleSetting> {
+  return apiFetch<AnomalyRuleSetting>(`/api/v1/anomaly-rules/${rule}`, {
+    method: "PUT",
+    body: JSON.stringify({ enabled }),
+  });
 }
 
 export function acknowledgeIncident(id: string): Promise<Incident> {

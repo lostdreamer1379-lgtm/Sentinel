@@ -26,8 +26,9 @@ class AnalyticsService {
     }
 
     @Transactional(readOnly = true)
-    AnalyticsResponse summarize(String requestedWindow) {
+    AnalyticsResponse summarize(String requestedWindow, int requestedAnomalyPage) {
         AnalyticsWindow window = AnalyticsWindow.parse(requestedWindow);
+        long anomalyOffset = Math.max(0, requestedAnomalyPage) * 10L;
         Instant to = Instant.now();
         Instant from = to.minus(window.duration());
 
@@ -43,8 +44,8 @@ class AnalyticsService {
                         "), spans AS (" +
                         " SELECT device_id, status, start_at, LEAD(start_at, 1, ?) OVER " +
                         " (PARTITION BY device_id ORDER BY start_at) AS end_at FROM timeline" +
-                        ") SELECT d.id, d.name, COALESCE(SUM(EXTRACT(EPOCH FROM (s.end_at - s.start_at)) " +
-                        " FILTER (WHERE s.status = 'ONLINE')), 0) AS online_seconds, " +
+                        ") SELECT d.id, d.name, COALESCE(SUM(EXTRACT(EPOCH FROM (s.end_at - s.start_at))) " +
+                        " FILTER (WHERE s.status = 'ONLINE'), 0) AS online_seconds, " +
                         " GREATEST(0, EXTRACT(EPOCH FROM (? - GREATEST(?, d.created_at)))) AS active_seconds " +
                         " FROM devices d LEFT JOIN spans s ON s.device_id = d.id " +
                         " WHERE d.status NOT IN ('DISABLED', 'ARCHIVED') GROUP BY d.id, d.name, d.created_at " +
@@ -92,6 +93,16 @@ class AnalyticsService {
         long warning = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM incidents WHERE created_at >= ? AND created_at < ? AND severity = 'WARNING'",
                 Long.class, Timestamp.from(from), Timestamp.from(to));
+        List<AnalyticsResponse.CountPoint> reopenedIncidentFrequency = jdbc.query(
+                "SELECT date_trunc(?, occurred_at) AS bucket_at, COUNT(*) AS total " +
+                        "FROM incident_history WHERE action = 'REOPENED' AND occurred_at >= ? AND occurred_at < ? " +
+                        "GROUP BY bucket_at ORDER BY bucket_at",
+                (rs, rowNum) -> new AnalyticsResponse.CountPoint(
+                        rs.getTimestamp("bucket_at").toInstant(), rs.getLong("total")),
+                bucket, Timestamp.from(from), Timestamp.from(to));
+        long reopenedIncidentTotal = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM incident_history WHERE action = 'REOPENED' AND occurred_at >= ? AND occurred_at < ?",
+                Long.class, Timestamp.from(from), Timestamp.from(to));
 
         List<AnalyticsResponse.SensorPoint> sensorTrends = jdbc.query(
                 "SELECT s.id AS sensor_id, s.name AS sensor_name, s.unit, " +
@@ -117,10 +128,12 @@ class AnalyticsService {
 
         List<AnalyticsResponse.ProblemDevice> problematic = jdbc.query(
                 "SELECT d.id, d.name, " +
-                        "(SELECT COUNT(*) FROM anomalies a WHERE a.device_id = d.id AND a.active = TRUE) AS anomaly_count, " +
+                        "(SELECT COUNT(*) FROM anomalies a WHERE a.device_id = d.id AND a.active = TRUE " +
+                        "AND EXISTS (SELECT 1 FROM anomaly_event_refs r WHERE r.anomaly_id = a.id)) AS anomaly_count, " +
                         "(SELECT COUNT(*) FROM incidents i WHERE i.device_id = d.id AND i.status <> 'RESOLVED') AS incident_count " +
                         "FROM devices d WHERE d.status NOT IN ('DISABLED', 'ARCHIVED') " +
-                        "AND (EXISTS (SELECT 1 FROM anomalies a WHERE a.device_id = d.id AND a.active = TRUE) " +
+                        "AND (EXISTS (SELECT 1 FROM anomalies a WHERE a.device_id = d.id AND a.active = TRUE " +
+                        "AND EXISTS (SELECT 1 FROM anomaly_event_refs r WHERE r.anomaly_id = a.id)) " +
                         "OR EXISTS (SELECT 1 FROM incidents i WHERE i.device_id = d.id AND i.status <> 'RESOLVED')) " +
                         "ORDER BY incident_count DESC, anomaly_count DESC, d.name LIMIT 10",
                 (rs, rowNum) -> new AnalyticsResponse.ProblemDevice(
@@ -131,15 +144,17 @@ class AnalyticsService {
                 "SELECT a.id, d.name AS device_name, a.rule, a.severity, a.first_detected_at, " +
                         "a.explanation, a.active FROM anomalies a JOIN devices d ON d.id = a.device_id " +
                         "WHERE a.first_detected_at >= ? AND a.first_detected_at < ? " +
-                        "ORDER BY a.first_detected_at DESC LIMIT 25",
+                        "AND EXISTS (SELECT 1 FROM anomaly_event_refs r WHERE r.anomaly_id = a.id) " +
+                        "ORDER BY a.first_detected_at DESC LIMIT 10 OFFSET ?",
                 (rs, rowNum) -> new AnalyticsResponse.HistoricalAnomaly(
                         rs.getObject("id", UUID.class).toString(), rs.getString("device_name"),
                         rs.getString("rule"), rs.getString("severity"),
                         rs.getTimestamp("first_detected_at").toInstant(),
                         rs.getString("explanation"), rs.getBoolean("active")),
-                Timestamp.from(from), Timestamp.from(to));
+                Timestamp.from(from), Timestamp.from(to), anomalyOffset);
         long historicalAnomalies = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM anomalies WHERE first_detected_at >= ? AND first_detected_at < ?",
+                "SELECT COUNT(*) FROM anomalies a WHERE a.first_detected_at >= ? AND a.first_detected_at < ? " +
+                        "AND EXISTS (SELECT 1 FROM anomaly_event_refs r WHERE r.anomaly_id = a.id)",
                 Long.class, Timestamp.from(from), Timestamp.from(to));
         TelemetryIngestionEngine.ProcessingMetrics metrics = ingestionEngine.snapshot();
         List<AnalyticsResponse.DeviceUptime> uptime = uptimeRows.stream()
@@ -151,7 +166,8 @@ class AnalyticsService {
                 new AnalyticsResponse.Fleet(uptimeRows.size(), onlineCount, offlineCount, pendingCount,
                         round(averageHealth), uptime),
                 new AnalyticsResponse.Telemetry(telemetryTotal, telemetryVolume),
-                new AnalyticsResponse.Incidents(incidentTotal, critical, warning, incidentFrequency),
+                new AnalyticsResponse.Incidents(incidentTotal, critical, warning, reopenedIncidentTotal,
+                        incidentFrequency, reopenedIncidentFrequency),
                 sensorTrends, healthTrend, problematic, recentAnomalies, historicalAnomalies,
                 new AnalyticsResponse.Processing(metrics.submitted(), metrics.processed(), metrics.duplicate(),
                         metrics.rejected(), metrics.backpressureRejected(), metrics.queueDepth(),

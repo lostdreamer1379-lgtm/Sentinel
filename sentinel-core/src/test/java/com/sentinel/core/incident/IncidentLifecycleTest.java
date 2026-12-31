@@ -109,5 +109,9 @@ class IncidentLifecycleTest {
                     .filter(incident -> incident.status().isActive())
                     .count();
         }
+
+        @Override public void deleteAll() {
+            byCorrelationKey.clear();
+        }
     }
 }

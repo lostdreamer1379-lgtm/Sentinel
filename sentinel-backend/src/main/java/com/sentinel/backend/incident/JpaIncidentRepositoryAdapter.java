@@ -50,4 +50,9 @@ class JpaIncidentRepositoryAdapter implements IncidentRepository {
         return repository.countByDeviceIdAndSeverityAndStatusNot(deviceId.value(),
                 IncidentSeverityJpa.CRITICAL, IncidentStatusJpa.RESOLVED);
     }
+
+    @Override
+    public void deleteAll() {
+        repository.deleteAllInBatch();
+    }
 }

@@ -179,5 +179,6 @@ class DeviceMonitoringServiceTest {
         @Override public Optional<Incident> findByCorrelationKey(String correlationKey) { return Optional.empty(); }
         @Override public List<Incident> findAll(IncidentQuery query) { return List.of(); }
         @Override public long countActiveCriticalByDevice(DeviceId deviceId) { return 0; }
+        @Override public void deleteAll() { }
     }
 }

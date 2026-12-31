@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addIncidentComment, fetchAnomalies } from "@/lib/incidents";
+import { addIncidentComment, fetchAnomalies, updateAnomalyRule } from "@/lib/incidents";
 
 describe("incident API", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -36,5 +36,21 @@ describe("incident API", () => {
     expect(JSON.parse(String(init.body))).toEqual({
       message: "Investigating the alert",
     });
+  });
+
+  it("updates one anomaly rule through the runtime settings endpoint", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ rule: "SPIKE", enabled: false, parameters: {} }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await updateAnomalyRule("SPIKE", false);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/api/v1/anomaly-rules/SPIKE");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(String(init.body))).toEqual({ enabled: false });
   });
 });

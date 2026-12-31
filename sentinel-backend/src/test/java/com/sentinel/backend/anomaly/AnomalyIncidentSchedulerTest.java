@@ -56,6 +56,25 @@ class AnomalyIncidentSchedulerTest {
         assertThat(scheduler.snapshot().processed()).isEqualTo(1);
         assertThat(scheduler.snapshot().failed()).isZero();
         assertThat(scheduler.snapshot().algorithms()).hasSize(3);
+        assertThat(scheduler.snapshot().activeAlgorithmMetrics().algorithm()).isEqualTo(AnomalySchedulingAlgorithm.FIFO);
+        assertThat(scheduler.snapshot().activeAlgorithmMetrics().successfulSamples()).isEqualTo(1);
+    }
+
+    @Test
+    void tracksActualSamplesForTheSelectedAlgorithm() throws Exception {
+        scheduler.updateSelection(AnomalySchedulingMode.MANUAL, AnomalySchedulingAlgorithm.DEVICE_ROUND_ROBIN);
+        Instant detectedAt = Instant.now();
+        Anomaly anomaly = anomaly(DeviceId.generate(), detectedAt);
+
+        scheduler.dispatch(anomaly, detectedAt);
+
+        verify(writer, timeout(2_000)).record(eq(anomaly), eq(detectedAt));
+        awaitProcessed(1);
+
+        var metrics = scheduler.snapshot().activeAlgorithmMetrics();
+        assertThat(metrics.algorithm()).isEqualTo(AnomalySchedulingAlgorithm.DEVICE_ROUND_ROBIN);
+        assertThat(metrics.completedSamples()).isEqualTo(1);
+        assertThat(metrics.successfulSamples()).isEqualTo(1);
     }
 
     @Test

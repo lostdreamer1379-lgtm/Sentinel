@@ -1,4 +1,5 @@
-import { Bell, LogOut, UserCircle } from "lucide-react";
+import { LogOut, UserCircle } from "lucide-react";
+import { NotificationBell } from "@/components/layout/NotificationBell";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { usePlatformStatus } from "@/hooks/usePlatformStatus";
 import { useAuth } from "@/auth/AuthContext";
@@ -6,6 +7,7 @@ import { useAuth } from "@/auth/AuthContext";
 interface HeaderProps {
   title: string;
   subtitle?: string;
+  suppressAnomalyNotifications: boolean;
 }
 
 /**
@@ -16,7 +18,7 @@ interface HeaderProps {
  * the operator sees that immediately rather than a dashboard quietly
  * showing stale or fabricated numbers.
  */
-export function Header({ title, subtitle }: HeaderProps) {
+export function Header({ title, subtitle, suppressAnomalyNotifications }: HeaderProps) {
   const { data, isError, isLoading } = usePlatformStatus();
   const { user, logout } = useAuth();
 
@@ -37,13 +39,10 @@ export function Header({ title, subtitle }: HeaderProps) {
           {data && <span className="text-[10px] text-text-secondary/60">· v{data.version}</span>}
         </div>
 
-        <button
-          type="button"
-          className="relative rounded-lg p-2 text-text-secondary transition-colors hover:bg-bg-elevated hover:text-text-primary"
-          aria-label="Notifications"
-        >
-          <Bell size={18} />
-        </button>
+        <NotificationBell
+          username={user?.username}
+          suppressAnomalyNotifications={suppressAnomalyNotifications}
+        />
 
         <div className="hidden items-center gap-2 text-right sm:block">
           <p className="text-xs font-medium text-text-primary">{user?.username}</p>

@@ -29,8 +29,12 @@ export function resumeSimulation(id: string): Promise<Simulation> {
   return apiFetch<Simulation>(`/api/v1/simulations/${id}/resume`, { method: "POST" });
 }
 
-export function stopSimulation(id: string): Promise<Simulation> {
-  return apiFetch<Simulation>(`/api/v1/simulations/${id}/stop`, { method: "POST" });
+export function stopSimulation(id: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/simulations/${id}/stop`, { method: "POST" });
+}
+
+export function clearPastSimulations(): Promise<void> {
+  return apiFetch<void>("/api/v1/simulations/history", { method: "DELETE" });
 }
 
 export function changeSimulationScenario(id: string, scenarioType: ScenarioType): Promise<Simulation> {

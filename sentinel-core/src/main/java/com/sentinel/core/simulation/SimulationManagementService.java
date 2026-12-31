@@ -91,6 +91,14 @@ public final class SimulationManagementService {
         return simulationRepository.save(simulation);
     }
 
+    public void deleteSimulation(SimulationId id) {
+        simulationRepository.deleteById(id);
+    }
+
+    public void clearPastSimulations() {
+        simulationRepository.clearPast();
+    }
+
     public Simulation markFailed(SimulationId id) {
         Simulation simulation = findOrThrow(id);
         simulation.fail();

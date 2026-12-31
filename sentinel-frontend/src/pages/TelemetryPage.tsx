@@ -1,11 +1,15 @@
-import { useState } from "react";
-import { Activity, ChevronLeft, ChevronRight } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Activity, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
+import { useAuth } from "@/auth/AuthContext";
 import { AppShell } from "@/components/layout/AppShell";
+import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
 import { useDevices } from "@/hooks/useDevices";
-import { useTelemetry } from "@/hooks/useTelemetry";
+import { useIncidents } from "@/hooks/useIncidents";
+import { useClearAllTelemetry, useTelemetry } from "@/hooks/useTelemetry";
 
 /**
  * Historical/live telemetry viewer. Device and time-range filtering are
@@ -19,12 +23,23 @@ import { useTelemetry } from "@/hooks/useTelemetry";
  * Phase 4 would likely have to rework anyway.
  */
 export function TelemetryPage() {
+  const { user } = useAuth();
   const { data: devices } = useDevices();
+  const { data: incidents, isError: incidentsError } = useIncidents();
   const [deviceId, setDeviceId] = useState<string>("");
   const [page, setPage] = useState(0);
+  const [clearOpen, setClearOpen] = useState(false);
   const pageSize = 25;
 
   const { data, isLoading, isError } = useTelemetry(deviceId || undefined, page, pageSize);
+  const clearTelemetry = useClearAllTelemetry();
+  const reopenActivity = useMemo(() => (incidents ?? [])
+    .filter((incident) => !deviceId || incident.deviceId === deviceId)
+    .flatMap((incident) => incident.history
+      .filter((entry) => entry.action === "REOPENED")
+      .map((entry) => ({ incident, entry })))
+    .sort((a, b) => b.entry.occurredAt.localeCompare(a.entry.occurredAt)), [incidents, deviceId]);
+  const deviceById = new Map((devices ?? []).map((device) => [device.id, device.name]));
 
   function handleDeviceChange(value: string) {
     setDeviceId(value);
@@ -38,18 +53,26 @@ export function TelemetryPage() {
           title="Telemetry Events"
           subtitle={data ? `${data.totalCount} event${data.totalCount === 1 ? "" : "s"} total` : undefined}
           action={
-            <DropdownSelect
-              ariaLabel="Filter telemetry by device"
-              value={deviceId}
-              onValueChange={handleDeviceChange}
-              className="w-56 max-w-full"
-              options={[
-                { value: "", label: "All devices" },
-                ...(devices ?? []).map((device) => ({ value: device.id, label: device.name })),
-              ]}
-            />
+            <div className="flex flex-wrap justify-end gap-2">
+              <DropdownSelect
+                ariaLabel="Filter telemetry by device"
+                value={deviceId}
+                onValueChange={handleDeviceChange}
+                className="w-56 max-w-full"
+                options={[
+                  { value: "", label: "All devices" },
+                  ...(devices ?? []).map((device) => ({ value: device.id, label: device.name })),
+                ]}
+              />
+              <Button variant="danger" disabled={!data?.totalCount || user?.role === "VIEWER"}
+                onClick={() => setClearOpen(true)} className="px-3 py-1.5 text-xs">
+                <Trash2 size={14} /> Clear all
+              </Button>
+            </div>
           }
         />
+
+        {clearTelemetry.isError && <p role="alert" className="mb-3 rounded-lg border border-critical/30 bg-critical/10 px-3 py-2 text-xs text-critical">{clearTelemetry.error.message}</p>}
 
         {isLoading && <p className="py-8 text-center text-xs text-text-secondary">Loading telemetry...</p>}
 
@@ -128,6 +151,46 @@ export function TelemetryPage() {
           </>
         )}
       </Card>
+
+      <Card className="mt-4">
+        <CardHeader title="Incident reopen activity"
+          subtitle="Reopens from incident history, including reopens triggered by a matching anomaly" />
+        {incidentsError && <p role="alert" className="py-3 text-xs text-critical">Could not load incident activity.</p>}
+        {!incidentsError && reopenActivity.length === 0 && (
+          <p className="py-6 text-center text-xs text-text-secondary">No incidents have reopened for this device filter.</p>
+        )}
+        {reopenActivity.length > 0 && (
+          <div className="divide-y divide-border">
+            {reopenActivity.slice(0, 20).map(({ incident, entry }) => (
+              <div key={entry.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-text-primary">{incident.title}</p>
+                  <p className="mt-1 text-xs text-text-secondary">
+                    {deviceById.get(incident.deviceId) ?? "Unknown device"} · {entry.actor}
+                    {incident.eventIds.length > 0 && ` · ${incident.eventIds.length} linked telemetry reading${incident.eventIds.length === 1 ? "" : "s"}`}
+                  </p>
+                  {entry.note && <p className="mt-1 text-xs text-text-secondary">{entry.note}</p>}
+                </div>
+                <time className="shrink-0 text-xs text-text-secondary" dateTime={entry.occurredAt}>
+                  {new Date(entry.occurredAt).toLocaleString()}
+                </time>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <Modal open={clearOpen} onClose={() => setClearOpen(false)} title="Clear all telemetry?">
+        <p className="text-sm leading-6 text-text-secondary">
+          This permanently deletes every telemetry reading. Analytics telemetry totals and sensor trends will update; incidents and anomaly records remain, with their linked event references removed.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setClearOpen(false)}>Cancel</Button>
+          <Button variant="danger" loading={clearTelemetry.isPending} onClick={() => clearTelemetry.mutate(undefined, {
+            onSuccess: () => { setPage(0); setClearOpen(false); },
+          })}>Clear telemetry</Button>
+        </div>
+      </Modal>
     </AppShell>
   );
 }

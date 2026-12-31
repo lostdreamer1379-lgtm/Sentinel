@@ -21,7 +21,8 @@ record AnalyticsResponse(
                  double averageHealthScore, List<DeviceUptime> uptime) { }
     record DeviceUptime(String deviceId, String name, double uptimePercent) { }
     record Telemetry(long totalEvents, List<CountPoint> volume) { }
-    record Incidents(long total, long critical, long warning, List<CountPoint> frequency) { }
+    record Incidents(long total, long critical, long warning, long reopened,
+                     List<CountPoint> frequency, List<CountPoint> reopenedFrequency) { }
     record CountPoint(Instant at, long count) { }
     record SensorPoint(String sensorId, String sensorName, String unit, Instant at,
                        double average, double minimum, double maximum, long count) { }

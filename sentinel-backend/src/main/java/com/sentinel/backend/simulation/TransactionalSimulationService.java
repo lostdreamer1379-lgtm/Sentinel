@@ -83,10 +83,17 @@ public class TransactionalSimulationService {
     }
 
     @Transactional
-    public Simulation stop(SimulationId id) {
-        Simulation simulation = delegate.stopSimulation(id);
+    public void stop(SimulationId id) {
+        // Cancel and drain any in-flight tick before deleting the row that its
+        // telemetry events reference. No new ticks can start after this barrier.
         runner.stop(id);
-        return simulation;
+        delegate.stopSimulation(id);
+        delegate.deleteSimulation(id);
+    }
+
+    @Transactional
+    public void clearPast() {
+        delegate.clearPastSimulations();
     }
 
     @Transactional

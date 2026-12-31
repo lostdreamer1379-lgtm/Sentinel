@@ -62,11 +62,15 @@ public class TelemetryEventEntity {
     @Column(nullable = false)
     private TelemetrySourceJpa source;
 
+    @Column(name = "simulation_id")
+    private UUID simulationId;
+
     protected TelemetryEventEntity() {
     }
 
     public TelemetryEventEntity(UUID id, UUID deviceId, UUID sensorId, double value, String unit,
-                                 Instant eventTimestamp, Instant receivedAt, Long sequenceNumber, TelemetrySourceJpa source) {
+                                 Instant eventTimestamp, Instant receivedAt, Long sequenceNumber,
+                                 TelemetrySourceJpa source, UUID simulationId) {
         this.id = id;
         this.deviceId = deviceId;
         this.sensorId = sensorId;
@@ -76,6 +80,7 @@ public class TelemetryEventEntity {
         this.receivedAt = receivedAt;
         this.sequenceNumber = sequenceNumber;
         this.source = source;
+        this.simulationId = simulationId;
     }
 
     public UUID getId() {
@@ -112,5 +117,9 @@ public class TelemetryEventEntity {
 
     public TelemetrySourceJpa getSource() {
         return source;
+    }
+
+    public UUID getSimulationId() {
+        return simulationId;
     }
 }

@@ -3,6 +3,7 @@ package com.sentinel.core.telemetry;
 import com.sentinel.core.device.DeviceId;
 import com.sentinel.core.exception.InvalidDomainStateException;
 import com.sentinel.core.sensor.SensorId;
+import com.sentinel.core.simulation.SimulationId;
 
 import java.time.Instant;
 import java.util.Objects;
@@ -39,9 +40,11 @@ public final class TelemetryEvent {
     private final Instant receivedAt;
     private final Long sequenceNumber;
     private final TelemetrySource source;
+    private final SimulationId simulationId;
 
     private TelemetryEvent(TelemetryEventId id, DeviceId deviceId, SensorId sensorId, double value, String unit,
-                            Instant eventTimestamp, Instant receivedAt, Long sequenceNumber, TelemetrySource source) {
+                            Instant eventTimestamp, Instant receivedAt, Long sequenceNumber, TelemetrySource source,
+                            SimulationId simulationId) {
         this.id = id;
         this.deviceId = deviceId;
         this.sensorId = sensorId;
@@ -51,6 +54,7 @@ public final class TelemetryEvent {
         this.receivedAt = receivedAt;
         this.sequenceNumber = sequenceNumber;
         this.source = source;
+        this.simulationId = simulationId;
     }
 
     /**
@@ -62,8 +66,14 @@ public final class TelemetryEvent {
      */
     public static TelemetryEvent record(DeviceId deviceId, SensorId sensorId, double value, String unit,
                                          Instant eventTimestamp, Long sequenceNumber, TelemetrySource source) {
+        return record(deviceId, sensorId, value, unit, eventTimestamp, sequenceNumber, source, null);
+    }
+
+    public static TelemetryEvent record(DeviceId deviceId, SensorId sensorId, double value, String unit,
+                                         Instant eventTimestamp, Long sequenceNumber, TelemetrySource source,
+                                         SimulationId simulationId) {
         TelemetryEvent event = new TelemetryEvent(TelemetryEventId.generate(), deviceId, sensorId, value, unit,
-                eventTimestamp, Instant.now(), sequenceNumber, source);
+                eventTimestamp, Instant.now(), sequenceNumber, source, simulationId);
         event.validate();
         return event;
     }
@@ -72,8 +82,14 @@ public final class TelemetryEvent {
     public static TelemetryEvent reconstruct(TelemetryEventId id, DeviceId deviceId, SensorId sensorId, double value,
                                               String unit, Instant eventTimestamp, Instant receivedAt,
                                               Long sequenceNumber, TelemetrySource source) {
+        return reconstruct(id, deviceId, sensorId, value, unit, eventTimestamp, receivedAt, sequenceNumber, source, null);
+    }
+
+    public static TelemetryEvent reconstruct(TelemetryEventId id, DeviceId deviceId, SensorId sensorId, double value,
+                                              String unit, Instant eventTimestamp, Instant receivedAt,
+                                              Long sequenceNumber, TelemetrySource source, SimulationId simulationId) {
         TelemetryEvent event = new TelemetryEvent(id, deviceId, sensorId, value, unit, eventTimestamp, receivedAt,
-                sequenceNumber, source);
+                sequenceNumber, source, simulationId);
         event.validate();
         return event;
     }
@@ -84,6 +100,9 @@ public final class TelemetryEvent {
         Objects.requireNonNull(eventTimestamp, "eventTimestamp must not be null");
         Objects.requireNonNull(receivedAt, "receivedAt must not be null");
         Objects.requireNonNull(source, "source must not be null");
+        if (simulationId != null && source != TelemetrySource.SIMULATOR) {
+            throw new InvalidDomainStateException("Only simulator telemetry can belong to a simulation");
+        }
         if (Double.isNaN(value) || Double.isInfinite(value)) {
             throw new InvalidDomainStateException("Telemetry event value must be a finite number, got: " + value);
         }
@@ -144,6 +163,10 @@ public final class TelemetryEvent {
 
     public TelemetrySource source() {
         return source;
+    }
+
+    public java.util.Optional<SimulationId> simulationId() {
+        return java.util.Optional.ofNullable(simulationId);
     }
 
     @Override

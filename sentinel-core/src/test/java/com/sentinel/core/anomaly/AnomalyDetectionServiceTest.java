@@ -65,6 +65,24 @@ class AnomalyDetectionServiceTest {
     }
 
     @Test
+    void rulesAreEnabledByDefaultAndCanBeToggledAtRuntime() {
+        assertThat(service.enabledRules()).containsExactlyInAnyOrder(AnomalyRule.values());
+
+        service.setRuleEnabled(AnomalyRule.THRESHOLD_VIOLATION, false);
+        TelemetryEvent first = event(50.0, now, 1L);
+        service.onAccepted(device, sensor, first, Optional.empty());
+
+        assertThat(anomalies.findAll(new AnomalyQuery(device.id(), null, true)))
+                .noneMatch(anomaly -> anomaly.rule() == AnomalyRule.THRESHOLD_VIOLATION);
+
+        service.setRuleEnabled(AnomalyRule.THRESHOLD_VIOLATION, true);
+        service.onAccepted(device, sensor, event(50.0, now.plusSeconds(1), 2L), Optional.of(first));
+
+        assertThat(anomalies.findAll(new AnomalyQuery(device.id(), null, true)))
+                .anyMatch(anomaly -> anomaly.rule() == AnomalyRule.THRESHOLD_VIOLATION);
+    }
+
+    @Test
     void repeatedThresholdReadingsUpdateOneAnomalyAndOneIncidentThenResolve() {
         TelemetryEvent first = event(36.0, now, 1L);
         service.onAccepted(device, sensor, first, Optional.empty());
@@ -199,6 +217,10 @@ class AnomalyDetectionServiceTest {
                     .filter(incident -> incident.deviceId().equals(deviceId))
                     .filter(incident -> incident.severity() == IncidentSeverity.CRITICAL)
                     .filter(incident -> incident.status().isActive()).count();
+        }
+
+        @Override public void deleteAll() {
+            store.clear();
         }
     }
 }

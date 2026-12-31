@@ -5,6 +5,7 @@ import com.sentinel.core.sensor.SensorId;
 import com.sentinel.core.telemetry.TelemetryEvent;
 import com.sentinel.core.telemetry.TelemetryEventId;
 import com.sentinel.core.telemetry.TelemetrySource;
+import com.sentinel.core.simulation.SimulationId;
 import org.springframework.stereotype.Component;
 
 /** Converts between the domain {@code TelemetryEvent} and {@link TelemetryEventEntity}. See device package's DeviceMapper for rationale. */
@@ -21,7 +22,8 @@ class TelemetryEventMapper {
                 entity.getEventTimestamp(),
                 entity.getReceivedAt(),
                 entity.getSequenceNumber(),
-                toDomainSource(entity.getSource()));
+                toDomainSource(entity.getSource()),
+                entity.getSimulationId() == null ? null : new SimulationId(entity.getSimulationId()));
     }
 
     TelemetryEventEntity toEntity(TelemetryEvent event) {
@@ -34,7 +36,8 @@ class TelemetryEventMapper {
                 event.eventTimestamp(),
                 event.receivedAt(),
                 event.sequenceNumber().isPresent() ? event.sequenceNumber().getAsLong() : null,
-                toJpaSource(event.source()));
+                toJpaSource(event.source()),
+                event.simulationId().map(SimulationId::value).orElse(null));
     }
 
     private TelemetrySource toDomainSource(TelemetrySourceJpa source) {

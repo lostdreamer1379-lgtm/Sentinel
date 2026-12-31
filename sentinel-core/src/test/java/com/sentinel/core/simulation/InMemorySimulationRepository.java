@@ -38,4 +38,15 @@ final class InMemorySimulationRepository implements SimulationRepository {
     public List<Simulation> findActive() {
         return store.values().stream().filter(s -> s.status().isActive()).toList();
     }
+
+    @Override
+    public void deleteById(SimulationId id) {
+        store.remove(id);
+    }
+
+    @Override
+    public void clearPast() {
+        store.values().removeIf(simulation -> simulation.status() != SimulationStatus.RUNNING
+                && simulation.status() != SimulationStatus.PAUSED);
+    }
 }

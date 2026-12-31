@@ -24,3 +24,7 @@ export function fetchTelemetry(deviceId: string | undefined, page: number, pageS
   const base = deviceId ? `/api/v1/devices/${deviceId}/telemetry` : "/api/v1/telemetry";
   return apiFetch<TelemetryPageDto>(`${base}?page=${page}&pageSize=${pageSize}`);
 }
+
+export function clearAllTelemetry(): Promise<void> {
+  return apiFetch<void>("/api/v1/telemetry", { method: "DELETE" });
+}

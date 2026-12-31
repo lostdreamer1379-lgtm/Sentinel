@@ -15,7 +15,8 @@ class AnalyticsController {
     }
 
     @GetMapping
-    AnalyticsResponse summary(@RequestParam(name = "window", defaultValue = "7d") String window) {
-        return service.summarize(window);
+    AnalyticsResponse summary(@RequestParam(name = "window", defaultValue = "7d") String window,
+                              @RequestParam(name = "anomalyPage", defaultValue = "0") int anomalyPage) {
+        return service.summarize(window, anomalyPage);
     }
 }

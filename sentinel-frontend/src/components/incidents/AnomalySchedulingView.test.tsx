@@ -6,6 +6,17 @@ import type { AnomalySchedulingSnapshot } from "@/types/anomaly-scheduling";
 const snapshot: AnomalySchedulingSnapshot = {
   mode: "AUTO",
   selectedAlgorithm: "FIFO",
+  activeAlgorithmMetrics: {
+    algorithm: "FIFO",
+    completedSamples: 21,
+    successfulSamples: 20,
+    failedSamples: 1,
+    averageQueueWaitMillis: 4.2,
+    p95QueueWaitMillis: 9.1,
+    averageProcessingMillis: 2.8,
+    p95ProcessingMillis: 4.7,
+    throughputPerMinute: 21,
+  },
   queueDepth: 3,
   queueCapacity: 1000,
   submitted: 24,
@@ -75,6 +86,11 @@ describe("AnomalySchedulingView", () => {
     expect(screen.getByRole("heading", { name: "Severity priority with aging" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Per-device round-robin" })).toBeInTheDocument();
     expect(screen.getByText(/current candidate \(2\/3 windows\)/)).toBeInTheDocument();
+
+    const activeCard = screen.getByRole("heading", { name: "First in, first out" }).closest("section");
+    const shadowCard = screen.getByRole("heading", { name: "Severity priority with aging" }).closest("section");
+    expect(activeCard && within(activeCard).getByText("Actual p95 queue wait")).toBeInTheDocument();
+    expect(shadowCard && within(shadowCard).getByText("Estimated p95 wait")).toBeInTheDocument();
   });
 
   it("pins a manually selected algorithm", () => {

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
 import {
   Area,
   AreaChart,
@@ -7,18 +7,21 @@ import {
   CartesianGrid,
   Line,
   LineChart,
+  Legend,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { Activity, AlertTriangle, Gauge, Wifi } from "lucide-react";
+import { Activity, AlertTriangle, ChevronLeft, ChevronRight, Gauge, Trash2, Wifi } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FormField } from "@/components/ui/FormField";
-import { useAnalytics } from "@/hooks/useAnalytics";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
+import { useAnalytics, useClearAnomalyHistory } from "@/hooks/useAnalytics";
 import type { AnalyticsWindow } from "@/types/analytics";
 
 const chartColor = "#18B7A5";
@@ -28,8 +31,16 @@ const tooltipStyle = { background: "#171C26", border: "1px solid #2a3240", borde
 export function AnalyticsPage() {
   const [window, setWindow] = useState<AnalyticsWindow>("7d");
   const [sensorId, setSensorId] = useState("");
-  const analytics = useAnalytics(window);
+  const [anomalyPage, setAnomalyPage] = useState(0);
+  const [clearHistoryOpen, setClearHistoryOpen] = useState(false);
+  const clearHistory = useClearAnomalyHistory();
+  const analytics = useAnalytics(window, anomalyPage);
   const data = analytics.data;
+  const anomalyPageCount = Math.max(1, Math.ceil((data?.historicalAnomalies ?? 0) / 10));
+
+  useEffect(() => {
+    if (anomalyPage >= anomalyPageCount) setAnomalyPage(Math.max(0, anomalyPageCount - 1));
+  }, [anomalyPage, anomalyPageCount]);
 
   const sensorOptions = useMemo(() => {
     if (!data) return [];
@@ -42,6 +53,22 @@ export function AnalyticsPage() {
     ? sensorId
     : sensorOptions[0]?.id ?? "";
   const selectedSensor = sensorOptions.find((sensor) => sensor.id === selectedSensorId);
+  const incidentFrequencyData = useMemo(() => {
+    if (!data) return [];
+    const points = new Map<string, { at: string; label: string; created: number; reopened: number }>();
+    for (const point of data.incidents.frequency) {
+      points.set(point.at, { at: point.at, label: formatDate(point.at, window), created: point.count, reopened: 0 });
+    }
+    // The frontend may be served before the backend is restarted after an
+    // upgrade. Older analytics responses do not include reopen activity yet.
+    for (const point of data.incidents.reopenedFrequency ?? []) {
+      const existing = points.get(point.at) ?? {
+        at: point.at, label: formatDate(point.at, window), created: 0, reopened: 0,
+      };
+      points.set(point.at, { ...existing, reopened: point.count });
+    }
+    return [...points.values()].sort((a, b) => a.at.localeCompare(b.at));
+  }, [data, window]);
   const sensorSeries = data?.sensorTrends
     .filter((point) => point.sensorId === selectedSensorId)
     .map((point) => ({ ...point, label: formatDate(point.at, window) })) ?? [];
@@ -51,7 +78,7 @@ export function AnalyticsPage() {
       <div className="mb-4 flex justify-end">
         <FormField label="Reporting window" htmlFor="analytics-window">
           <DropdownSelect id="analytics-window" ariaLabel="Reporting window" value={window}
-            onValueChange={(value) => setWindow(value as AnalyticsWindow)} className="w-56 max-w-full"
+            onValueChange={(value) => { setWindow(value as AnalyticsWindow); setAnomalyPage(0); }} className="w-56 max-w-full"
             options={[
               { value: "24h", label: "Last 24 hours" },
               { value: "7d", label: "Last 7 days" },
@@ -75,7 +102,7 @@ export function AnalyticsPage() {
             <MetricCard icon={Activity} label="Telemetry volume" value={data.telemetry.totalEvents.toLocaleString()}
               hint={`Accepted events in ${window}`} />
             <MetricCard icon={AlertTriangle} label="Incidents" value={String(data.incidents.total)}
-              hint={`${data.incidents.critical} critical · ${data.incidents.warning} warning`} />
+              hint={`${data.incidents.critical} critical · ${data.incidents.warning} warning · ${data.incidents.reopened ?? 0} reopened`} />
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
@@ -93,14 +120,16 @@ export function AnalyticsPage() {
             </Card>
 
             <Card>
-              <CardHeader title="Incident frequency" subtitle="Incidents created per time bucket" />
-              <ChartFrame hasData={data.incidents.frequency.length > 0}>
-                <BarChart data={data.incidents.frequency.map((point) => ({ ...point, label: formatDate(point.at, window) }))}>
+              <CardHeader title="Incident activity" subtitle="Created and reopened incidents per time bucket" />
+              <ChartFrame hasData={incidentFrequencyData.length > 0}>
+                <BarChart data={incidentFrequencyData}>
                   <CartesianGrid stroke={chartGrid} strokeDasharray="3 3" />
                   <XAxis dataKey="label" stroke="#929BAC" fontSize={10} />
                   <YAxis stroke="#929BAC" fontSize={10} allowDecimals={false} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="count" name="Incidents" fill="#E9B949" radius={[4, 4, 0, 0]} />
+                  <Legend />
+                  <Bar dataKey="created" name="Created" fill="#E9B949" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="reopened" name="Reopened" fill="#E96572" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ChartFrame>
             </Card>
@@ -177,7 +206,10 @@ export function AnalyticsPage() {
           </div>
 
           <Card className="mt-4">
-            <CardHeader title="Recent anomaly history" subtitle={`${data.historicalAnomalies} anomalies detected in ${window}`} />
+            <CardHeader title="Recent anomaly history" subtitle={`${data.historicalAnomalies} anomalies detected in ${window}`}
+              action={<Button variant="danger" className="px-3 py-1.5 text-xs" onClick={() => setClearHistoryOpen(true)}>
+                <Trash2 size={14} /> Clear history
+              </Button>} />
             {data.recentAnomalies.length ? (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -197,6 +229,22 @@ export function AnalyticsPage() {
                 </table>
               </div>
             ) : <p className="py-8 text-center text-xs text-text-secondary">No anomalies were detected in this window.</p>}
+            <div className="mt-3 flex items-center justify-between border-t border-border pt-3">
+              <p className="text-xs text-text-secondary">
+                Page {Math.min(anomalyPage + 1, anomalyPageCount)} of {anomalyPageCount} · 10 per page
+              </p>
+              <div className="flex gap-2">
+                <Button variant="secondary" className="px-2.5 py-1.5 text-xs" disabled={anomalyPage === 0 || analytics.isFetching}
+                  onClick={() => setAnomalyPage((page) => Math.max(0, page - 1))}>
+                  <ChevronLeft size={14} /> Previous
+                </Button>
+                <Button variant="secondary" className="px-2.5 py-1.5 text-xs"
+                  disabled={anomalyPage + 1 >= anomalyPageCount || analytics.isFetching}
+                  onClick={() => setAnomalyPage((page) => Math.min(anomalyPageCount - 1, page + 1))}>
+                  Next <ChevronRight size={14} />
+                </Button>
+              </div>
+            </div>
           </Card>
 
           <Card className="mt-4">
@@ -213,6 +261,19 @@ export function AnalyticsPage() {
           </Card>
         </>
       )}
+
+      <Modal open={clearHistoryOpen} onClose={() => setClearHistoryOpen(false)} title="Clear anomaly history?">
+        <p className="text-sm leading-6 text-text-secondary">
+          This permanently removes anomaly history across all reporting windows and clears anomaly links from existing incidents. Incident records and telemetry remain. New anomalies can appear again when more telemetry is processed.
+        </p>
+        {clearHistory.isError && <p role="alert" className="mt-3 rounded-lg border border-critical/30 bg-critical/10 px-3 py-2 text-xs text-critical">{clearHistory.error.message}</p>}
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="secondary" disabled={clearHistory.isPending} onClick={() => setClearHistoryOpen(false)}>Cancel</Button>
+          <Button variant="danger" loading={clearHistory.isPending} onClick={() => clearHistory.mutate(undefined, {
+            onSuccess: () => { setClearHistoryOpen(false); setAnomalyPage(0); },
+          })}>Clear anomaly history</Button>
+        </div>
+      </Modal>
     </AppShell>
   );
 }

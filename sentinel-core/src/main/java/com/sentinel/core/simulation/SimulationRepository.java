@@ -18,4 +18,9 @@ public interface SimulationRepository {
 
     /** Simulations in RUNNING or PAUSED state — used to resume scheduling after an application restart. */
     List<Simulation> findActive();
+
+    void deleteById(SimulationId id);
+
+    /** Removes non-running simulation records while preserving RUNNING and PAUSED work. */
+    void clearPast();
 }

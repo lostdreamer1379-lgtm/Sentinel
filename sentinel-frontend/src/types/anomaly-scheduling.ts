@@ -12,9 +12,22 @@ export interface AnomalyAlgorithmMetrics {
   efficiencyScore: number;
 }
 
+export interface AnomalyActiveAlgorithmMetrics {
+  algorithm: AnomalySchedulingAlgorithm;
+  completedSamples: number;
+  successfulSamples: number;
+  failedSamples: number;
+  averageQueueWaitMillis: number;
+  p95QueueWaitMillis: number;
+  averageProcessingMillis: number;
+  p95ProcessingMillis: number;
+  throughputPerMinute: number;
+}
+
 export interface AnomalySchedulingSnapshot {
   mode: AnomalySchedulingMode;
   selectedAlgorithm: AnomalySchedulingAlgorithm;
+  activeAlgorithmMetrics: AnomalyActiveAlgorithmMetrics;
   queueDepth: number;
   queueCapacity: number;
   submitted: number;

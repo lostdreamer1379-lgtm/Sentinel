@@ -6,6 +6,7 @@ import java.util.List;
 public record AnomalySchedulingSnapshot(
         AnomalySchedulingMode mode,
         AnomalySchedulingAlgorithm selectedAlgorithm,
+        AnomalyActiveAlgorithmMetrics activeAlgorithmMetrics,
         int queueDepth,
         int queueCapacity,
         long submitted,

@@ -5,6 +5,7 @@ import com.sentinel.core.sensor.SensorId;
 import com.sentinel.core.telemetry.TelemetryProcessingResult;
 import com.sentinel.core.telemetry.TelemetryProcessingService;
 import com.sentinel.core.telemetry.TelemetrySource;
+import com.sentinel.core.simulation.SimulationId;
 import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Component;
 
@@ -54,8 +55,14 @@ public class TelemetryIngestionEngine {
     public TelemetryProcessingResult submitAndWait(DeviceId deviceId, SensorId sensorId, double value,
                                                    Instant eventTimestamp, Long sequenceNumber,
                                                    TelemetrySource source) {
+        return submitAndWait(deviceId, sensorId, value, eventTimestamp, sequenceNumber, source, null);
+    }
+
+    public TelemetryProcessingResult submitAndWait(DeviceId deviceId, SensorId sensorId, double value,
+                                                   Instant eventTimestamp, Long sequenceNumber,
+                                                   TelemetrySource source, SimulationId simulationId) {
         Submission submission = new Submission(deviceId, sensorId, value, eventTimestamp,
-                sequenceNumber, source, new CompletableFuture<>());
+                sequenceNumber, source, simulationId, new CompletableFuture<>());
         submitted.incrementAndGet();
         if (!queue.offer(submission)) {
             backpressure.incrementAndGet();
@@ -79,7 +86,7 @@ public class TelemetryIngestionEngine {
                     TelemetryProcessingResult result = processingService.process(
                             submission.deviceId(), submission.sensorId(), submission.value(),
                             submission.eventTimestamp(), submission.sequenceNumber(),
-                            submission.source());
+                            submission.source(), submission.simulationId());
                     recordLatency(System.nanoTime() - start);
                     recordOutcome(result);
                     submission.result().complete(result);
@@ -180,6 +187,7 @@ public class TelemetryIngestionEngine {
             Instant eventTimestamp,
             Long sequenceNumber,
             TelemetrySource source,
+            SimulationId simulationId,
             CompletableFuture<TelemetryProcessingResult> result) {
     }
 }

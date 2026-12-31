@@ -8,10 +8,12 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -54,6 +56,12 @@ class SimulationController {
         return simulations.stream().map(SimulationResponse::from).toList();
     }
 
+    @DeleteMapping("/history")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void clearPastSimulations() {
+        service.clearPast();
+    }
+
     @PostMapping
     public ResponseEntity<SimulationResponse> createSimulation(@Valid @RequestBody CreateSimulationRequest request) {
         Simulation simulation = service.createSimulation(new CreateSimulationCommand(
@@ -83,8 +91,9 @@ class SimulationController {
     }
 
     @PostMapping("/{id}/stop")
-    public SimulationResponse stop(@PathVariable("id") String id) {
-        return SimulationResponse.from(service.stop(SimulationId.fromString(id)));
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void stop(@PathVariable("id") String id) {
+        service.stop(SimulationId.fromString(id));
     }
 
     @PostMapping("/{id}/scenario")

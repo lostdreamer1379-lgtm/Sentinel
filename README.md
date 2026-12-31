@@ -192,16 +192,19 @@ OpenAPI/Swagger UI is not wired yet. The maintained route and role summary is in
 - `DELETE /api/v1/devices/{id}/sensors/{sensorId}` → remove a sensor
 - `POST /api/v1/simulations` → create a simulation for a device
 - `GET /api/v1/simulations` (optional `?deviceId=`) → list simulations
+- `DELETE /api/v1/simulations/history` → remove inactive simulation records (running and paused simulations are retained)
 - `GET /api/v1/simulations/{id}` → get one simulation
-- `POST /api/v1/simulations/{id}/start` / `.../pause` / `.../resume` / `.../stop` → lifecycle actions
+- `POST /api/v1/simulations/{id}/start` / `.../pause` / `.../resume` / `.../stop` → lifecycle actions; stopping removes the simulation and its generated telemetry
 - `POST /api/v1/simulations/{id}/scenario` → change a simulation's scenario
 - `GET /api/v1/telemetry`, `GET /api/v1/devices/{id}/telemetry`, `GET /api/v1/sensors/{id}/telemetry` → paginated telemetry queries (`?page=`, `?pageSize=`)
+- `DELETE /api/v1/telemetry` → permanently clear telemetry readings
 - `GET /api/v1/sensors/{id}/telemetry/aggregate` (optional `?windowMinutes=`, default 60) → min/max/avg/count for a sensor over a time window
 - `GET /api/v1/devices/{id}/health` → documented health score + factor breakdown for one device
 - `GET /api/v1/fleet/summary` → live online/offline/pending counts and average health score across the active fleet
 - `GET /api/v1/anomalies` (optional `deviceId`, `severity`, and `active` filters) → persisted anomaly detections
 - `GET /api/v1/anomaly-rules` → active deterministic detection-rule settings
 - `GET /api/v1/incidents` (optional `deviceId`, `severity`, and `status` filters), `GET /api/v1/incidents/{id}` → incidents and details
+- `DELETE /api/v1/incidents` → permanently clear incidents, comments, and activity history
 - `POST /api/v1/incidents/{id}/acknowledge`, `/investigate`, `/assign`, `/comments`, `/resolve`, `/reopen` → incident lifecycle and collaboration
 - `POST /api/v1/devices/{id}/commands` → submit a simulated device command
 - `GET /api/v1/devices/{id}/commands`, `GET /api/v1/commands/{id}` → command history and detail

@@ -2,6 +2,10 @@ import { Activity, AlertTriangle, Gauge, Radio, Timer, type LucideIcon } from "l
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import {
+  ANOMALY_SCHEDULING_ALGORITHM_DESCRIPTIONS,
+  ANOMALY_SCHEDULING_ALGORITHM_LABELS,
+} from "@/lib/anomaly-scheduling";
 import type {
   AnomalyAlgorithmMetrics,
   AnomalySchedulingAlgorithm,
@@ -18,18 +22,6 @@ interface AnomalySchedulingViewProps {
   onEnableAuto: () => void;
   onSelectAlgorithm: (algorithm: AnomalySchedulingAlgorithm) => void;
 }
-
-const algorithmLabels: Record<AnomalySchedulingAlgorithm, string> = {
-  FIFO: "First in, first out",
-  SEVERITY_AGING: "Severity priority with aging",
-  DEVICE_ROUND_ROBIN: "Per-device round-robin",
-};
-
-const algorithmDescriptions: Record<AnomalySchedulingAlgorithm, string> = {
-  FIFO: "Processes anomalies in arrival order for predictable, simple dispatch.",
-  SEVERITY_AGING: "Critical anomalies start 60 priority points higher; each second of waiting adds one point, preventing warning starvation.",
-  DEVICE_ROUND_ROBIN: "Alternates between devices when possible so one noisy device cannot monopolize dispatch.",
-};
 
 export function AnomalySchedulingView({
   snapshot,
@@ -64,7 +56,7 @@ export function AnomalySchedulingView({
           }
         />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Metric icon={Radio} label="Active algorithm" value={algorithmLabels[snapshot.selectedAlgorithm]} />
+          <Metric icon={Radio} label="Active algorithm" value={ANOMALY_SCHEDULING_ALGORITHM_LABELS[snapshot.selectedAlgorithm]} />
           <Metric icon={Activity} label="Queue" value={`${snapshot.queueDepth} / ${snapshot.queueCapacity}`} />
           <Metric icon={Timer} label="Actual p95 wait" value={`${snapshot.p95QueueWaitMillis.toFixed(1)} ms`} />
           <Metric icon={Gauge} label="Actual throughput" value={`${snapshot.throughputPerMinute.toFixed(0)} / min`} />
@@ -81,7 +73,7 @@ export function AnomalySchedulingView({
             {snapshot.windowSampleCount < 10
               ? `Waiting for more samples (${snapshot.windowSampleCount}/10).`
               : snapshot.adaptiveCandidate
-                ? `${algorithmLabels[snapshot.adaptiveCandidate]} is the current candidate (${snapshot.consecutiveCandidateWindows}/3 windows).`
+                ? `${ANOMALY_SCHEDULING_ALGORITHM_LABELS[snapshot.adaptiveCandidate]} is the current candidate (${snapshot.consecutiveCandidateWindows}/3 windows).`
                 : "No switch candidate currently meets the threshold."}
           </p>
         )}
@@ -102,6 +94,9 @@ export function AnomalySchedulingView({
             <AlgorithmCard
               key={metrics.algorithm}
               metrics={metrics}
+              activeMetrics={snapshot.activeAlgorithmMetrics}
+              queueDepth={snapshot.queueDepth}
+              queueCapacity={snapshot.queueCapacity}
               selected={metrics.algorithm === snapshot.selectedAlgorithm}
               mode={snapshot.mode}
               isPending={isPending}
@@ -123,6 +118,9 @@ export function AnomalySchedulingView({
 
 function AlgorithmCard({
   metrics,
+  activeMetrics,
+  queueDepth,
+  queueCapacity,
   selected,
   mode,
   isPending,
@@ -130,6 +128,9 @@ function AlgorithmCard({
   onSelect,
 }: {
   metrics: AnomalyAlgorithmMetrics;
+  activeMetrics: AnomalySchedulingSnapshot["activeAlgorithmMetrics"];
+  queueDepth: number;
+  queueCapacity: number;
   selected: boolean;
   mode: "AUTO" | "MANUAL";
   isPending: boolean;
@@ -140,20 +141,44 @@ function AlgorithmCard({
     <section className={`rounded-lg border p-4 ${selected ? "border-accent-primary/50 bg-accent-primary/5" : "border-border bg-bg-main/40"}`}>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-text-primary">{algorithmLabels[metrics.algorithm]}</h3>
-          <p className="mt-1 text-xs leading-relaxed text-text-secondary">{algorithmDescriptions[metrics.algorithm]}</p>
+          <h3 className="text-sm font-semibold text-text-primary">{ANOMALY_SCHEDULING_ALGORITHM_LABELS[metrics.algorithm]}</h3>
+          <p className="mt-1 text-xs leading-relaxed text-text-secondary">{ANOMALY_SCHEDULING_ALGORITHM_DESCRIPTIONS[metrics.algorithm]}</p>
         </div>
-        {selected && <span className="shrink-0 rounded-full bg-accent-primary/15 px-2 py-1 text-[10px] font-semibold text-accent-primary">Selected</span>}
+        {selected && (
+          <span className="shrink-0 rounded-full bg-accent-primary/15 px-2 py-1 text-[10px] font-semibold text-accent-primary">
+            {mode === "MANUAL" ? "Pinned · live" : "Active · live"}
+          </span>
+        )}
       </div>
-      <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border pt-3 text-xs">
-        <MetricValue label="Estimated p95 wait" value={`${metrics.estimatedP95WaitMillis.toFixed(1)} ms`} />
-        <MetricValue label="Estimated average" value={`${metrics.estimatedAverageWaitMillis.toFixed(1)} ms`} />
-        <MetricValue label="Critical p95" value={`${metrics.estimatedCriticalP95WaitMillis.toFixed(1)} ms`} />
-        <MetricValue label="Warning p95" value={`${metrics.estimatedWarningP95WaitMillis.toFixed(1)} ms`} />
-        <MetricValue label="Estimated throughput" value={`${metrics.estimatedThroughputPerMinute.toFixed(0)} / min`} />
-        <MetricValue label="Efficiency score" value={`${metrics.efficiencyScore.toFixed(1)} / 100`} />
-      </dl>
-      <p className="mt-3 text-[10px] text-text-secondary">{metrics.sampleCount} completed samples in comparison window</p>
+      {selected ? (
+        <>
+          <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border pt-3 text-xs">
+            <MetricValue label="Actual p95 queue wait" value={`${activeMetrics.p95QueueWaitMillis.toFixed(1)} ms`} />
+            <MetricValue label="Actual average queue wait" value={`${activeMetrics.averageQueueWaitMillis.toFixed(1)} ms`} />
+            <MetricValue label="Actual throughput" value={`${activeMetrics.throughputPerMinute.toFixed(0)} / min`} />
+            <MetricValue label="Average processing" value={`${activeMetrics.averageProcessingMillis.toFixed(2)} ms`} />
+            <MetricValue label="Processing p95" value={`${activeMetrics.p95ProcessingMillis.toFixed(2)} ms`} />
+            <MetricValue label="Queue depth" value={`${queueDepth} / ${queueCapacity}`} />
+            <MetricValue label="Completed · last 60 sec" value={String(activeMetrics.completedSamples)} />
+            <MetricValue label="Failures · last 60 sec" value={String(activeMetrics.failedSamples)} />
+          </dl>
+          <p className="mt-3 text-[10px] text-text-secondary">
+            Actual measurements for this active policy; {activeMetrics.completedSamples} completed samples in the last 60 seconds.
+          </p>
+        </>
+      ) : (
+        <>
+          <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border pt-3 text-xs">
+            <MetricValue label="Estimated p95 wait" value={`${metrics.estimatedP95WaitMillis.toFixed(1)} ms`} />
+            <MetricValue label="Estimated average" value={`${metrics.estimatedAverageWaitMillis.toFixed(1)} ms`} />
+            <MetricValue label="Estimated critical p95" value={`${metrics.estimatedCriticalP95WaitMillis.toFixed(1)} ms`} />
+            <MetricValue label="Estimated warning p95" value={`${metrics.estimatedWarningP95WaitMillis.toFixed(1)} ms`} />
+            <MetricValue label="Estimated throughput" value={`${metrics.estimatedThroughputPerMinute.toFixed(0)} / min`} />
+            <MetricValue label="Estimated efficiency" value={`${metrics.efficiencyScore.toFixed(1)} / 100`} />
+          </dl>
+          <p className="mt-3 text-[10px] text-text-secondary">{metrics.sampleCount} completed samples in comparison window</p>
+        </>
+      )}
       {canManage && (
         <Button className="mt-3 w-full" variant={selected ? "secondary" : "primary"}
           disabled={isPending || (selected && mode === "MANUAL")}

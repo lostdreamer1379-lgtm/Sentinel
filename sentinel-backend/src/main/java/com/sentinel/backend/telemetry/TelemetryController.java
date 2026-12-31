@@ -4,10 +4,13 @@ import com.sentinel.core.device.DeviceId;
 import com.sentinel.core.sensor.SensorId;
 import com.sentinel.core.telemetry.TelemetryQuery;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -29,9 +32,17 @@ import java.time.Instant;
 class TelemetryController {
 
     private final TelemetryQueryService queryService;
+    private final TelemetryMaintenanceService maintenanceService;
 
-    TelemetryController(TelemetryQueryService queryService) {
+    TelemetryController(TelemetryQueryService queryService, TelemetryMaintenanceService maintenanceService) {
         this.queryService = queryService;
+        this.maintenanceService = maintenanceService;
+    }
+
+    @DeleteMapping("/api/v1/telemetry")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void clearAll() {
+        maintenanceService.clearAll();
     }
 
     @GetMapping("/api/v1/telemetry")

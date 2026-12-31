@@ -47,4 +47,15 @@ class JpaSimulationRepositoryAdapter implements SimulationRepository {
         return jpaRepository.findAllByStatusIn(List.of(SimulationStatusJpa.RUNNING, SimulationStatusJpa.PAUSED))
                 .stream().map(mapper::toDomain).toList();
     }
+
+    @Override
+    public void deleteById(SimulationId id) {
+        jpaRepository.deleteById(id.value());
+    }
+
+    @Override
+    public void clearPast() {
+        jpaRepository.deleteAllByStatusIn(List.of(SimulationStatusJpa.CREATED,
+                SimulationStatusJpa.STOPPED, SimulationStatusJpa.FAILED));
+    }
 }

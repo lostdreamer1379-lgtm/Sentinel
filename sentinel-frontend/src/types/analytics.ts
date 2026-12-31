@@ -20,7 +20,9 @@ export interface AnalyticsSummary {
     total: number;
     critical: number;
     warning: number;
+    reopened?: number;
     frequency: Array<{ at: string; count: number }>;
+    reopenedFrequency?: Array<{ at: string; count: number }>;
   };
   sensorTrends: Array<{
     sensorId: string;

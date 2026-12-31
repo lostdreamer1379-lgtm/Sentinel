@@ -1,23 +1,28 @@
+import { useState } from "react";
 import { Wifi, AlertTriangle, Activity, Gauge, Server } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { DashboardSchedulingPanel } from "@/components/dashboard/DashboardSchedulingPanel";
 import { DeviceStatusBadge } from "@/components/devices/DeviceStatusBadge";
 import { usePlatformStatus } from "@/hooks/usePlatformStatus";
 import { useFleetSummary } from "@/hooks/useHealth";
 import { useDevices } from "@/hooks/useDevices";
 import { useAnomalies } from "@/hooks/useIncidents";
 import { useTelemetry } from "@/hooks/useTelemetry";
+import { useAnomalyScheduling } from "@/hooks/useAnomalyScheduling";
 
 /**
  * Fleet dashboard backed by live fleet, anomaly, device, and telemetry APIs.
  */
 export function DashboardPage() {
+  const [platformTab, setPlatformTab] = useState<"status" | "scheduling">("status");
   const { data: status } = usePlatformStatus();
   const { data: fleetSummary, isLoading: summaryLoading } = useFleetSummary();
   const { data: devices, isLoading: devicesLoading } = useDevices();
   const { data: activeAnomalies, isLoading: anomaliesLoading } = useAnomalies({ active: true });
   const { data: telemetry, isLoading: telemetryLoading, isError: telemetryError } = useTelemetry(undefined, 0, 6);
+  const schedulingQuery = useAnomalyScheduling(platformTab === "scheduling");
   const deviceById = new Map((devices ?? []).map((device) => [device.id, device]));
 
   return (
@@ -97,19 +102,68 @@ export function DashboardPage() {
 
         <Card>
           <CardHeader title="Platform Status" subtitle="Live connection to the Sentinel backend" />
-          {status ? (
-            <dl className="grid grid-cols-2 gap-4 text-sm">
-              <StatusField label="Product" value={status.product} />
-              <StatusField label="Version" value={status.version} />
-              <StatusField label="Phase" value={status.phase} />
-              <StatusField label="Server time" value={new Date(status.serverTime).toLocaleString()} />
-            </dl>
-          ) : (
-            <EmptyState
-              icon={Server}
-              title="Backend not reachable"
-              description="Start the backend with the Maven Wrapper and PostgreSQL via Docker Compose, then refresh this page. See LOCAL_SETUP_GUIDE.md."
-            />
+          <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Platform status panels">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={platformTab === "status"}
+              onClick={() => setPlatformTab("status")}
+              className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                platformTab === "status"
+                  ? "border-accent-primary/50 bg-accent-primary/10 text-accent-primary"
+                  : "border-border bg-bg-main/40 text-text-secondary hover:text-text-primary"
+              }`}
+            >
+              Platform
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={platformTab === "scheduling"}
+              onClick={() => setPlatformTab("scheduling")}
+              className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                platformTab === "scheduling"
+                  ? "border-accent-primary/50 bg-accent-primary/10 text-accent-primary"
+                  : "border-border bg-bg-main/40 text-text-secondary hover:text-text-primary"
+              }`}
+            >
+              Scheduling
+            </button>
+          </div>
+          {platformTab === "status" && (
+            <div role="tabpanel" aria-label="Platform">
+              {status ? (
+                <dl className="grid grid-cols-2 gap-4 text-sm">
+                  <StatusField label="Product" value={status.product} />
+                  <StatusField label="Version" value={status.version} />
+                  <StatusField label="Phase" value={status.phase} />
+                  <StatusField label="Server time" value={new Date(status.serverTime).toLocaleString()} />
+                </dl>
+              ) : (
+                <EmptyState
+                  icon={Server}
+                  title="Backend not reachable"
+                  description="Start the backend with the Maven Wrapper and PostgreSQL via Docker Compose, then refresh this page. See LOCAL_SETUP_GUIDE.md."
+                />
+              )}
+            </div>
+          )}
+          {platformTab === "scheduling" && (
+            <div role="tabpanel" aria-label="Scheduling">
+              {schedulingQuery.isLoading && (
+                <p className="py-6 text-center text-xs text-text-secondary">Loading live scheduler details...</p>
+              )}
+              {schedulingQuery.isError && (
+                <EmptyState
+                  icon={Activity}
+                  title="Scheduler details unavailable"
+                  description="Could not load the active anomaly scheduler. Check the backend connection."
+                />
+              )}
+              {schedulingQuery.data && (
+                <DashboardSchedulingPanel snapshot={schedulingQuery.data} />
+              )}
+            </div>
           )}
         </Card>
       </div>

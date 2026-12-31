@@ -45,6 +45,7 @@ public class AnomalyIncidentScheduler implements AnomalyIncidentDispatcher {
     private long processed;
     private long failed;
     private long synchronousFallbacks;
+    private long historyGeneration;
     private boolean stopping;
 
     AnomalyIncidentScheduler(TransactionalAnomalyIncidentWriter incidentWriter) {
@@ -60,9 +61,10 @@ public class AnomalyIncidentScheduler implements AnomalyIncidentDispatcher {
 
     @Override
     public void dispatch(Anomaly anomaly, Instant detectedAt) {
-        WorkItem item = new WorkItem(sequence.incrementAndGet(), anomaly, detectedAt, Instant.now());
+        WorkItem item;
         boolean fallback;
         synchronized (monitor) {
+            item = new WorkItem(sequence.incrementAndGet(), anomaly, detectedAt, Instant.now(), historyGeneration);
             submitted++;
             fallback = stopping || queue.size() >= QUEUE_CAPACITY;
             if (fallback) {
@@ -73,7 +75,20 @@ public class AnomalyIncidentScheduler implements AnomalyIncidentDispatcher {
             }
         }
         if (fallback) {
-            process(item);
+            process(item, null);
+        }
+    }
+
+    /** Clears queued, stale anomaly dispatches before deleting persisted anomaly history. */
+    public void clearAnomalyHistory(Runnable clearPersistedHistory) {
+        synchronized (monitor) {
+            historyGeneration++;
+            queue.clear();
+        }
+        // Let an active writer finish first. Any item it picked before the generation
+        // changed will be skipped by process() if it has not entered the write yet.
+        synchronized (incidentWriteLock) {
+            clearPersistedHistory.run();
         }
     }
 
@@ -89,6 +104,7 @@ public class AnomalyIncidentScheduler implements AnomalyIncidentDispatcher {
             return new AnomalySchedulingSnapshot(
                     mode,
                     selectedAlgorithm,
+                    activeAlgorithmMetrics(selectedAlgorithm, window),
                     queue.size(),
                     QUEUE_CAPACITY,
                     submitted,
@@ -173,6 +189,7 @@ public class AnomalyIncidentScheduler implements AnomalyIncidentDispatcher {
     private void workLoop() {
         while (true) {
             WorkItem item;
+            AnomalySchedulingAlgorithm dispatchAlgorithm;
             synchronized (monitor) {
                 while (queue.isEmpty() && !stopping) {
                     try {
@@ -187,20 +204,27 @@ public class AnomalyIncidentScheduler implements AnomalyIncidentDispatcher {
                 if (queue.isEmpty() && stopping) {
                     return;
                 }
-                int selectedIndex = selectIndex(queue, selectedAlgorithm, Instant.now(), lastServedDevice);
+                dispatchAlgorithm = selectedAlgorithm;
+                int selectedIndex = selectIndex(queue, dispatchAlgorithm, Instant.now(), lastServedDevice);
                 item = queue.remove(selectedIndex);
                 lastServedDevice = item.deviceId();
             }
-            process(item);
+            process(item, dispatchAlgorithm);
         }
     }
 
-    private void process(WorkItem item) {
+    private void process(WorkItem item, AnomalySchedulingAlgorithm dispatchAlgorithm) {
         long startNanos = System.nanoTime();
         double waitMillis = 0;
         boolean success = false;
         try {
             synchronized (incidentWriteLock) {
+                synchronized (monitor) {
+                    if (item.historyGeneration() != historyGeneration) {
+                        success = true;
+                        return;
+                    }
+                }
                 waitMillis = Math.max(0, Duration.between(item.enqueuedAt(), Instant.now()).toNanos() / 1_000_000.0);
                 incidentWriter.record(item.anomaly(), item.detectedAt());
             }
@@ -216,7 +240,8 @@ public class AnomalyIncidentScheduler implements AnomalyIncidentDispatcher {
                     failed++;
                 }
                 history.addLast(new WorkSample(item.sequence(), item.anomaly().deviceId().toString(),
-                        item.anomaly().severity(), item.enqueuedAt(), processingMillis, waitMillis, Instant.now()));
+                        item.anomaly().severity(), item.enqueuedAt(), processingMillis, waitMillis,
+                        Instant.now(), dispatchAlgorithm, success));
                 while (history.size() > HISTORY_CAPACITY) {
                     history.removeFirst();
                 }
@@ -227,6 +252,26 @@ public class AnomalyIncidentScheduler implements AnomalyIncidentDispatcher {
     private List<WorkSample> recentSamples(Instant now) {
         Instant windowStart = now.minus(METRIC_WINDOW);
         return history.stream().filter(sample -> !sample.completedAt().isBefore(windowStart)).toList();
+    }
+
+    private AnomalyActiveAlgorithmMetrics activeAlgorithmMetrics(AnomalySchedulingAlgorithm algorithm,
+                                                                  List<WorkSample> samples) {
+        List<WorkSample> activeSamples = samples.stream()
+                .filter(sample -> sample.algorithm() == algorithm)
+                .toList();
+        List<Double> waits = activeSamples.stream().map(WorkSample::queueWaitMillis).toList();
+        List<Double> durations = activeSamples.stream().map(WorkSample::processingMillis).toList();
+        long successfulSamples = activeSamples.stream().filter(WorkSample::successful).count();
+        return new AnomalyActiveAlgorithmMetrics(
+                algorithm,
+                activeSamples.size(),
+                successfulSamples,
+                activeSamples.size() - successfulSamples,
+                average(waits),
+                percentile(waits, 95),
+                average(durations),
+                percentile(durations, 95),
+                activeSamples.size());
     }
 
     private List<AnomalyAlgorithmMetrics> compareAlgorithms(List<WorkSample> samples, Instant now) {
@@ -389,7 +434,8 @@ public class AnomalyIncidentScheduler implements AnomalyIncidentDispatcher {
         Instant enqueuedAt();
     }
 
-    private record WorkItem(long sequence, Anomaly anomaly, Instant detectedAt, Instant enqueuedAt)
+    private record WorkItem(long sequence, Anomaly anomaly, Instant detectedAt, Instant enqueuedAt,
+                            long historyGeneration)
             implements SchedulableItem {
         @Override public String deviceId() { return anomaly.deviceId().toString(); }
         @Override public AnomalySeverity severity() { return anomaly.severity(); }
@@ -398,7 +444,8 @@ public class AnomalyIncidentScheduler implements AnomalyIncidentDispatcher {
     private record WorkSample(long sequence, String deviceId,
                               AnomalySeverity severity,
                               Instant enqueuedAt, double processingMillis,
-                              double queueWaitMillis, Instant completedAt) implements SchedulableItem {
+                              double queueWaitMillis, Instant completedAt,
+                              AnomalySchedulingAlgorithm algorithm, boolean successful) implements SchedulableItem {
     }
 
     private record SimulationMetrics(AnomalySchedulingAlgorithm algorithm, long sampleCount,

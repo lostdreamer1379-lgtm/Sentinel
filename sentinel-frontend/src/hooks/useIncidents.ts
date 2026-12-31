@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as incidentsApi from "@/lib/incidents";
 import type { AnomalyFilters, IncidentFilters } from "@/lib/incidents";
+import type { AnomalyRuleSetting } from "@/types/incident";
 
 export function useIncidents(filters: IncidentFilters = {}, enabled = true) {
   return useQuery({
@@ -23,11 +24,12 @@ export function useIncident(id: string | undefined, enabled = true) {
   });
 }
 
-export function useAnomalies(filters: AnomalyFilters = {}, enabled = true) {
+export function useAnomalies(filters: AnomalyFilters = {}, enabled = true, refetchInterval = 15_000) {
   return useQuery({
     queryKey: ["anomalies", filters],
     queryFn: () => incidentsApi.fetchAnomalies(filters),
-    refetchInterval: 5000,
+    refetchInterval,
+    refetchIntervalInBackground: false,
     enabled,
   });
 }
@@ -37,19 +39,36 @@ export function useAnomalyRules(enabled = true) {
     queryKey: ["anomaly-rules"],
     queryFn: incidentsApi.fetchAnomalyRules,
     enabled,
+    refetchInterval: 2000,
+  });
+}
+
+export function useUpdateAnomalyRule() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ rule, enabled }: { rule: AnomalyRuleSetting["rule"]; enabled: boolean }) =>
+      incidentsApi.updateAnomalyRule(rule, enabled),
+    onSuccess: async (updatedRule) => {
+      queryClient.setQueryData<AnomalyRuleSetting[]>(["anomaly-rules"], (current) =>
+        current?.map((rule) => rule.rule === updatedRule.rule ? updatedRule : rule));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["anomalies"] }),
+        queryClient.invalidateQueries({ queryKey: ["incidents"] }),
+      ]);
+    },
   });
 }
 
 export function useIncidentActions(id: string) {
   const queryClient = useQueryClient();
-  const invalidate = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["incidents"] }),
-      queryClient.invalidateQueries({ queryKey: ["incident", id] }),
-      queryClient.invalidateQueries({ queryKey: ["anomalies"] }),
-      queryClient.invalidateQueries({ queryKey: ["fleet-summary"] }),
-      queryClient.invalidateQueries({ queryKey: ["device-health"] }),
-    ]);
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ["incidents"] });
+    void queryClient.invalidateQueries({ queryKey: ["incident", id] });
+    void queryClient.invalidateQueries({ queryKey: ["anomalies"] });
+    void queryClient.invalidateQueries({ queryKey: ["telemetry"] });
+    void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+    void queryClient.invalidateQueries({ queryKey: ["fleet-summary"] });
+    void queryClient.invalidateQueries({ queryKey: ["device-health"] });
   };
   const acknowledge = useMutation({
     mutationFn: () => incidentsApi.acknowledgeIncident(id),
@@ -81,4 +100,18 @@ export function useIncidentActions(id: string) {
   });
 
   return { acknowledge, investigate, assign, comment, resolve, reopen };
+}
+
+export function useClearAllIncidents() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: incidentsApi.clearAllIncidents,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["incidents"] });
+      void queryClient.invalidateQueries({ queryKey: ["incident"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      void queryClient.invalidateQueries({ queryKey: ["fleet-summary"] });
+      void queryClient.invalidateQueries({ queryKey: ["device-health"] });
+    },
+  });
 }

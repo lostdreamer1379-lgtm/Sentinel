@@ -100,6 +100,7 @@ public class SimulationRunner {
 
     private final Map<SimulationId, ScheduledFuture<?>> scheduledTasks = new ConcurrentHashMap<>();
     private final Map<SimulationId, AtomicLong> tickCounters = new ConcurrentHashMap<>();
+    private final Map<SimulationId, Object> tickLocks = new ConcurrentHashMap<>();
 
     private final SimulationManagementService simulationManagementService;
     private final DeviceRepository deviceRepository;
@@ -124,6 +125,7 @@ public class SimulationRunner {
      */
     public void start(SimulationId simulationId, long intervalMillis) {
         scheduledTasks.computeIfAbsent(simulationId, id -> {
+            tickLocks.computeIfAbsent(id, ignored -> new Object());
             tickCounters.put(id, new AtomicLong(0));
             log.info("Scheduling simulation {} at {}ms interval", id, intervalMillis);
             return executor.scheduleAtFixedRate(
@@ -144,6 +146,12 @@ public class SimulationRunner {
             future.cancel(false);
             log.info("Cancelled scheduled task for simulation {}", simulationId);
         }
+        // Wait for an already-running tick to finish before the caller deletes the
+        // simulation row (telemetry events reference it with a foreign key).
+        Object tickLock = tickLocks.computeIfAbsent(simulationId, ignored -> new Object());
+        synchronized (tickLock) {
+            // Acquiring this lock is the completion barrier for an in-flight tick.
+        }
         tickCounters.remove(simulationId);
     }
 
@@ -158,6 +166,7 @@ public class SimulationRunner {
 
     public void resume(SimulationId simulationId, long intervalMillis) {
         scheduledTasks.computeIfAbsent(simulationId, id -> {
+            tickLocks.computeIfAbsent(id, ignored -> new Object());
             tickCounters.computeIfAbsent(id, k -> new AtomicLong(0));
             log.info("Resuming schedule for simulation {} at {}ms interval", id, intervalMillis);
             return executor.scheduleAtFixedRate(
@@ -201,6 +210,13 @@ public class SimulationRunner {
      * exception entirely while leaving a dead scheduled task behind.</p>
      */
     private void tick(SimulationId simulationId) {
+        Object tickLock = tickLocks.computeIfAbsent(simulationId, ignored -> new Object());
+        synchronized (tickLock) {
+            runTick(simulationId);
+        }
+    }
+
+    private void runTick(SimulationId simulationId) {
         try {
             Simulation simulation = simulationManagementService.getSimulation(simulationId);
             if (simulation.status() != com.sentinel.core.simulation.SimulationStatus.RUNNING) {
@@ -226,7 +242,8 @@ public class SimulationRunner {
                 }
                 scenario.nextValue(sensor, tickIndex, random).ifPresent(value -> {
                     TelemetryProcessingResult result = ingestionEngine.submitAndWait(
-                            device.id(), sensor.id(), value, Instant.now(), tickIndex, TelemetrySource.SIMULATOR);
+                            device.id(), sensor.id(), value, Instant.now(), tickIndex, TelemetrySource.SIMULATOR,
+                            simulationId);
                     recordOutcome(simulationId, result);
                 });
             }

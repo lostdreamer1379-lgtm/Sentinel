@@ -33,6 +33,10 @@ public final class IncidentManagementService {
         return incidentRepository.findAll(query);
     }
 
+    public void deleteAllIncidents() {
+        incidentRepository.deleteAll();
+    }
+
     public Incident acknowledge(IncidentId id, String actor, Instant now) {
         Incident incident = findOrThrow(id);
         incident.acknowledge(actor, now);

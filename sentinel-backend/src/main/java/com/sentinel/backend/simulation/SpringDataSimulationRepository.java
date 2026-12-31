@@ -11,4 +11,6 @@ interface SpringDataSimulationRepository extends JpaRepository<SimulationEntity,
     List<SimulationEntity> findAllByDeviceId(UUID deviceId);
 
     List<SimulationEntity> findAllByStatusIn(List<SimulationStatusJpa> statuses);
+
+    void deleteAllByStatusIn(List<SimulationStatusJpa> statuses);
 }

@@ -6,6 +6,7 @@ import com.sentinel.core.device.DeviceRepository;
 import com.sentinel.core.exception.InvalidDomainStateException;
 import com.sentinel.core.sensor.Sensor;
 import com.sentinel.core.sensor.SensorId;
+import com.sentinel.core.simulation.SimulationId;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -59,6 +60,12 @@ public final class TelemetryProcessingService {
 
     public TelemetryProcessingResult process(DeviceId deviceId, SensorId sensorId, double value,
                                               Instant eventTimestamp, Long sequenceNumber, TelemetrySource source) {
+        return process(deviceId, sensorId, value, eventTimestamp, sequenceNumber, source, null);
+    }
+
+    public TelemetryProcessingResult process(DeviceId deviceId, SensorId sensorId, double value,
+                                              Instant eventTimestamp, Long sequenceNumber, TelemetrySource source,
+                                              SimulationId simulationId) {
         Optional<Device> deviceOpt = deviceRepository.findById(deviceId);
         if (deviceOpt.isEmpty() || !deviceOpt.get().status().isOperationallyActive()) {
             return new TelemetryProcessingResult.UnknownDevice(deviceId.toString());
@@ -73,7 +80,8 @@ public final class TelemetryProcessingService {
 
         TelemetryEvent candidate;
         try {
-            candidate = TelemetryEvent.record(deviceId, sensorId, value, sensor.unit(), eventTimestamp, sequenceNumber, source);
+            candidate = TelemetryEvent.record(deviceId, sensorId, value, sensor.unit(), eventTimestamp,
+                    sequenceNumber, source, simulationId);
         } catch (InvalidDomainStateException ex) {
             return new TelemetryProcessingResult.Rejected(ex.getMessage());
         }

@@ -1,15 +1,25 @@
 import { useState, type ReactNode } from "react";
 import { useAuth } from "@/auth/AuthContext";
-import { Activity, AlertTriangle, Check, Clock3, Gauge, MessageSquare, ShieldAlert } from "lucide-react";
+import { Activity, AlertTriangle, Check, Clock3, Gauge, MessageSquare, ShieldAlert, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { AnomalySchedulingView } from "@/components/incidents/AnomalySchedulingView";
+import { DetectionRulesPanel } from "@/components/incidents/DetectionRulesPanel";
 import { DropdownSelect, type DropdownOption } from "@/components/ui/DropdownSelect";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FormField, inputClassName } from "@/components/ui/FormField";
+import { Modal } from "@/components/ui/Modal";
 import { useDevices } from "@/hooks/useDevices";
-import { useAnomalies, useAnomalyRules, useIncident, useIncidentActions, useIncidents } from "@/hooks/useIncidents";
+import {
+  useAnomalies,
+  useAnomalyRules,
+  useClearAllIncidents,
+  useIncident,
+  useIncidentActions,
+  useIncidents,
+  useUpdateAnomalyRule,
+} from "@/hooks/useIncidents";
 import { useAnomalyScheduling, useUpdateAnomalyScheduling } from "@/hooks/useAnomalyScheduling";
 import type { Anomaly, Incident, IncidentSeverity, IncidentStatus } from "@/types/incident";
 import type { AnomalySchedulingAlgorithm } from "@/types/anomaly-scheduling";
@@ -43,6 +53,7 @@ export function IncidentsPage() {
   const [activeFilter, setActiveFilter] = useState<"active" | "resolved" | "all">("active");
   const [anomalySeverity, setAnomalySeverity] = useState<IncidentSeverity | "">("");
   const [selectedId, setSelectedId] = useState<string>();
+  const [clearOpen, setClearOpen] = useState(false);
 
   const incidentQuery = useIncidents(
     { severity: severity || undefined, status: status || undefined },
@@ -59,11 +70,17 @@ export function IncidentsPage() {
     severity: anomalySeverity || undefined,
   }, view === "anomalies");
   const rulesQuery = useAnomalyRules(view === "rules");
+  const ruleUpdate = useUpdateAnomalyRule();
   const schedulingQuery = useAnomalyScheduling(view === "scheduling");
   const schedulingUpdate = useUpdateAnomalyScheduling();
+  const clearIncidents = useClearAllIncidents();
 
   return (
-    <AppShell title="Incidents" subtitle="Investigate explainable anomalies and coordinate resolution">
+    <AppShell
+      title="Incidents"
+      subtitle="Investigate explainable anomalies and coordinate resolution"
+      suppressAnomalyNotifications={view === "incidents"}
+    >
       <div className="mb-4 flex flex-wrap gap-2">
         <ViewButton active={view === "incidents"} onClick={() => setView("incidents")}>
           <AlertTriangle size={15} /> Incidents
@@ -85,7 +102,12 @@ export function IncidentsPage() {
             <CardHeader
               title="Incident queue"
               subtitle={incidentQuery.data ? `${incidentQuery.data.length} matching incidents` : "Correlated operational issues"}
+              action={<Button variant="danger" disabled={!incidentQuery.data?.length || user?.role === "VIEWER"}
+                onClick={() => setClearOpen(true)} className="px-3 py-1.5 text-xs">
+                <Trash2 size={14} /> Clear all
+              </Button>}
             />
+            {clearIncidents.isError && <ErrorText message={clearIncidents.error.message} />}
             <div className="mb-4 grid grid-cols-2 gap-2">
               <DropdownSelect
                 ariaLabel="Filter incident severity"
@@ -150,33 +172,17 @@ export function IncidentsPage() {
 
       {view === "rules" && (
         <Card>
-          <CardHeader title="Detection rules" subtitle="Rule settings are configurable in sentinel.anomaly-detection in application.yml" />
+          <CardHeader title="Detection rules" subtitle="All rules are enabled by default; toggle individual rules for runtime control." />
           {rulesQuery.isLoading && <LoadingText />}
           {rulesQuery.isError && <ErrorText message="Could not load detection rule settings." />}
           {rulesQuery.data && (
-            <div className="grid gap-3 md:grid-cols-2">
-              {rulesQuery.data.map((rule) => (
-                <div key={rule.rule} className="rounded-lg border border-border bg-bg-elevated/40 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-semibold text-text-primary">{formatLabel(rule.rule)}</p>
-                      <p className="mt-1 text-xs text-text-secondary">{ruleDescription(rule.rule)}</p>
-                    </div>
-                    <span className={rule.enabled ? "text-xs font-medium text-success" : "text-xs text-text-secondary"}>
-                      {rule.enabled ? "Enabled" : "Disabled"}
-                    </span>
-                  </div>
-                  <dl className="mt-3 space-y-1 border-t border-border pt-3">
-                    {Object.entries(rule.parameters).map(([key, value]) => (
-                      <div key={key} className="flex justify-between gap-3 text-xs">
-                        <dt className="text-text-secondary">{formatLabel(key)}</dt>
-                        <dd className="text-right text-text-primary">{value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
-              ))}
-            </div>
+            <DetectionRulesPanel
+              rules={rulesQuery.data}
+              canManage={user?.role === "ADMIN" || user?.role === "OPERATOR"}
+              isPending={ruleUpdate.isPending}
+              updateError={ruleUpdate.isError ? ruleUpdate.error.message : undefined}
+              onToggle={(rule, enabled) => ruleUpdate.mutate({ rule, enabled })}
+            />
           )}
         </Card>
       )}
@@ -197,6 +203,18 @@ export function IncidentsPage() {
             schedulingUpdate.mutate({ mode: "MANUAL", algorithm })}
         />
       )}
+
+      <Modal open={clearOpen} onClose={() => setClearOpen(false)} title="Clear all incidents?">
+        <p className="text-sm leading-6 text-text-secondary">
+          This permanently removes every incident, including its comments and activity history. Anomaly records and telemetry remain.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setClearOpen(false)}>Cancel</Button>
+          <Button variant="danger" loading={clearIncidents.isPending} onClick={() => clearIncidents.mutate(undefined, {
+            onSuccess: () => setClearOpen(false),
+          })}>Clear incidents</Button>
+        </div>
+      </Modal>
     </AppShell>
   );
 }
@@ -376,6 +394,9 @@ function AnomalyView({
   onSeverityChange: (value: IncidentSeverity | "") => void;
   deviceNames: Map<string, string>;
 }) {
+  const stableAnomalies = [...(anomalies ?? [])].sort((a, b) =>
+    b.firstDetectedAt.localeCompare(a.firstDetectedAt) || a.id.localeCompare(b.id));
+
   return (
     <Card>
       <CardHeader
@@ -419,7 +440,7 @@ function AnomalyView({
               </tr>
             </thead>
             <tbody>
-              {anomalies.map((anomaly) => (
+              {stableAnomalies.map((anomaly) => (
                 <tr key={anomaly.id} className="border-b border-border last:border-0 align-top">
                   <td className="max-w-xl px-4 py-3">
                     <p className="font-medium text-text-primary">{formatLabel(anomaly.rule)}</p>
@@ -519,17 +540,4 @@ function shortId(value: string): string {
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString();
-}
-
-function ruleDescription(rule: string): string {
-  const descriptions: Record<string, string> = {
-    THRESHOLD_VIOLATION: "Uses configured per-sensor warning and critical thresholds.",
-    SPIKE: "Flags a reading that jumps beyond the configured absolute or relative delta.",
-    SUSTAINED_VIOLATION: "Escalates a threshold condition after consecutive readings.",
-    MISSING_HEARTBEAT: "Detects offline or not-yet-connected devices after their grace window.",
-    STALE_TELEMETRY: "Detects sensors whose latest reading exceeds the freshness window.",
-    SENSOR_MALFUNCTION: "Detects readings outside a sensor's configured minimum and maximum.",
-    BATTERY_DEPLETION: "Flags battery readings at or below the critical percentage.",
-  };
-  return descriptions[rule] ?? "Deterministic anomaly rule.";
 }

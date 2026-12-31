@@ -2,11 +2,11 @@
 
 ## 1. Implemented model
 
-The current PostgreSQL schema is managed by Flyway migrations V1–V5. Domain entities and services live in `sentinel-core`; Spring/JPA persistence adapters live in `sentinel-backend`.
+The current PostgreSQL schema is managed by Flyway migrations V1–V6. Domain entities and services live in `sentinel-core`; Spring/JPA persistence adapters live in `sentinel-backend`.
 
 ### 1.1 Device and sensor tables
 
-V1 creates the device, tag, and sensor tables. V2 adds simulations and telemetry events. V3 adds anomalies, incidents, their ordered references, comments, and history. V4 adds persisted simulated device commands.
+V1 creates the device, tag, and sensor tables. V2 adds simulations and telemetry events. V3 adds anomalies, incidents, their ordered references, comments, and history. V4 adds persisted simulated device commands. V6 associates simulator telemetry with its simulation and cascades deletion through telemetry event references.
 
 ```mermaid
 erDiagram

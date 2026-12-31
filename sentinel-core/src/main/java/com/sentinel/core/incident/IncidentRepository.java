@@ -16,4 +16,6 @@ public interface IncidentRepository {
     List<Incident> findAll(IncidentQuery query);
 
     long countActiveCriticalByDevice(DeviceId deviceId);
+
+    void deleteAll();
 }
