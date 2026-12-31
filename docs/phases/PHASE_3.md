@@ -78,7 +78,7 @@ See README.md sections 9–12. Once running: register a device with at least one
 ## Known issues
 
 - **`sentinel-backend` has now gone three phases without compiling or running against real Spring/JPA/PostgreSQL.** This is the single most important thing to address before Phase 4. The concurrency engine (`SimulationRunner`) in particular has real runtime risk that type-correctness checking cannot catch: whether `scheduleAtFixedRate` behaves as intended under concurrent start/stop calls, whether `@PreDestroy` actually fires in Spring's shutdown sequence, and whether the whole pipeline performs correctly against a real PostgreSQL instance under load are all genuinely unverified.
-- **Simulations do not survive an application restart.** `SimulationRunner`'s scheduled tasks are purely in-memory; a simulation `RUNNING` in the database when the backend restarts will not automatically resume ticking. A startup reconciliation step (using `SimulationRepository.findActive()`) is a reasonable Phase 4 or Phase 6 addition.
+- **At the end of Phase 3, simulations did not survive an application restart.** This was resolved in Phase 6: persisted simulations in `RUNNING` state are reconciled and rescheduled at application startup. Database-backed runtime behavior remains a separate verification requirement.
 - `SimulationControllerTest` is written but not executed, same reason as `DeviceControllerTest` in Phase 2.
 - The Telemetry page's per-sensor filtering and aggregated charts are deferred to Phase 4, which needs the same aggregation queries for device health — see `TelemetryPage`'s inline comment.
 

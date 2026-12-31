@@ -7,6 +7,8 @@ import com.sentinel.core.incident.IncidentSeverity;
 import com.sentinel.core.incident.IncidentStatus;
 import com.sentinel.core.device.DeviceId;
 import jakarta.validation.Valid;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -44,37 +46,43 @@ class IncidentController {
 
     @PostMapping("/{id}/acknowledge")
     public IncidentResponse acknowledge(@PathVariable("id") String id,
-                                         @Valid @RequestBody IncidentActionRequest request) {
-        return IncidentResponse.from(service.acknowledge(IncidentId.fromString(id), request.actor()));
+                                         @Valid @RequestBody IncidentActionRequest request,
+                                         @AuthenticationPrincipal Jwt jwt) {
+        return IncidentResponse.from(service.acknowledge(IncidentId.fromString(id), jwt.getSubject()));
     }
 
     @PostMapping("/{id}/investigate")
     public IncidentResponse investigate(@PathVariable("id") String id,
-                                          @Valid @RequestBody IncidentActionRequest request) {
-        return IncidentResponse.from(service.investigate(IncidentId.fromString(id), request.actor()));
+                                          @Valid @RequestBody IncidentActionRequest request,
+                                          @AuthenticationPrincipal Jwt jwt) {
+        return IncidentResponse.from(service.investigate(IncidentId.fromString(id), jwt.getSubject()));
     }
 
     @PostMapping("/{id}/assign")
     public IncidentResponse assign(@PathVariable("id") String id,
-                                    @Valid @RequestBody IncidentAssignmentRequest request) {
-        return IncidentResponse.from(service.assign(IncidentId.fromString(id), request.actor(), request.assignee()));
+                                    @Valid @RequestBody IncidentAssignmentRequest request,
+                                    @AuthenticationPrincipal Jwt jwt) {
+        return IncidentResponse.from(service.assign(IncidentId.fromString(id), jwt.getSubject(), request.assignee()));
     }
 
     @PostMapping("/{id}/comments")
     public IncidentResponse comment(@PathVariable("id") String id,
-                                     @Valid @RequestBody IncidentCommentRequest request) {
-        return IncidentResponse.from(service.comment(IncidentId.fromString(id), request.author(), request.message()));
+                                     @Valid @RequestBody IncidentCommentRequest request,
+                                     @AuthenticationPrincipal Jwt jwt) {
+        return IncidentResponse.from(service.comment(IncidentId.fromString(id), jwt.getSubject(), request.message()));
     }
 
     @PostMapping("/{id}/resolve")
     public IncidentResponse resolve(@PathVariable("id") String id,
-                                     @Valid @RequestBody IncidentActionRequest request) {
-        return IncidentResponse.from(service.resolve(IncidentId.fromString(id), request.actor(), request.note()));
+                                     @Valid @RequestBody IncidentActionRequest request,
+                                     @AuthenticationPrincipal Jwt jwt) {
+        return IncidentResponse.from(service.resolve(IncidentId.fromString(id), jwt.getSubject(), request.note()));
     }
 
     @PostMapping("/{id}/reopen")
     public IncidentResponse reopen(@PathVariable("id") String id,
-                                    @Valid @RequestBody IncidentActionRequest request) {
-        return IncidentResponse.from(service.reopen(IncidentId.fromString(id), request.actor(), request.note()));
+                                    @Valid @RequestBody IncidentActionRequest request,
+                                    @AuthenticationPrincipal Jwt jwt) {
+        return IncidentResponse.from(service.reopen(IncidentId.fromString(id), jwt.getSubject(), request.note()));
     }
 }

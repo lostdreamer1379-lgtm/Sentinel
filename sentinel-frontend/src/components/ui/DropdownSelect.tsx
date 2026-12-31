@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
 import clsx from "clsx";
 
@@ -8,6 +9,7 @@ export interface DropdownOption {
 }
 
 interface DropdownSelectProps {
+  id?: string;
   ariaLabel: string;
   value: string;
   options: DropdownOption[];
@@ -16,6 +18,7 @@ interface DropdownSelectProps {
 }
 
 export function DropdownSelect({
+  id,
   ariaLabel,
   value,
   options,
@@ -28,9 +31,44 @@ export function DropdownSelect({
   );
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const listboxId = useId();
+  const [menuPosition, setMenuPosition] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
   const selectedLabel = options.find((option) => option.value === value)?.label ?? value;
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuPosition(null);
+      return;
+    }
+
+    function updatePosition() {
+      const bounds = triggerRef.current?.getBoundingClientRect();
+      if (!bounds) return;
+
+      const menuHeight = Math.max(0, Math.min(256, window.innerHeight - 16));
+      const availableBelow = window.innerHeight - bounds.bottom - 8;
+      const availableAbove = bounds.top - 8;
+      const openAbove = availableBelow < Math.min(menuHeight, options.length * 40) && availableAbove > availableBelow;
+      const maxHeight = Math.max(0, Math.min(menuHeight, openAbove ? availableAbove : availableBelow));
+      const left = Math.max(8, Math.min(bounds.left, window.innerWidth - bounds.width - 8));
+      setMenuPosition({
+        top: openAbove ? bounds.top - maxHeight - 8 : bounds.bottom + 8,
+        left,
+        width: bounds.width,
+        maxHeight,
+      });
+    }
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, options.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -42,7 +80,11 @@ export function DropdownSelect({
   useEffect(() => {
     if (!open) return;
     function closeOnOutsidePointer(event: PointerEvent) {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
+      if (
+        event.target instanceof Node &&
+        !rootRef.current?.contains(event.target) &&
+        !menuRef.current?.contains(event.target)
+      ) {
         setOpen(false);
       }
     }
@@ -105,6 +147,7 @@ export function DropdownSelect({
   return (
     <div ref={rootRef} className={clsx("relative", className)}>
       <button
+        id={id}
         ref={triggerRef}
         type="button"
         aria-label={ariaLabel}
@@ -125,12 +168,19 @@ export function DropdownSelect({
           className={clsx("shrink-0 text-text-secondary transition-transform", open && "rotate-180")}
         />
       </button>
-      {open && options.length > 0 && (
+      {open && options.length > 0 && menuPosition && createPortal(
         <div
+          ref={menuRef}
           id={listboxId}
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute right-0 z-50 mt-2 max-h-64 min-w-full overflow-y-auto rounded-lg border border-border bg-bg-card p-1 shadow-xl"
+          className="fixed z-[70] overflow-y-auto rounded-lg border border-border bg-bg-card p-1 shadow-xl"
+          style={{
+            top: menuPosition.top,
+            left: menuPosition.left,
+            width: menuPosition.width,
+            maxHeight: menuPosition.maxHeight,
+          }}
         >
           {options.map((option, index) => {
             const selected = option.value === value;
@@ -159,7 +209,8 @@ export function DropdownSelect({
               </button>
             );
           })}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

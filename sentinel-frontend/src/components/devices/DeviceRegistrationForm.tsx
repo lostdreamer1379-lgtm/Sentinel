@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { FormField, inputClassName } from "@/components/ui/FormField";
 import { SensorDraftRow } from "@/components/devices/SensorDraftRow";
 import { createEmptySensorDraft, DEVICE_TYPE_OPTIONS, parseOptionalNumber, type SensorDraft } from "@/components/devices/sensor-draft";
@@ -141,18 +142,9 @@ export function DeviceRegistrationForm({ onSuccess, onCancel }: DeviceRegistrati
 
       <div className="grid grid-cols-2 gap-3">
         <FormField label="Device type" htmlFor="device-type" required>
-          <select
-            id="device-type"
-            value={deviceType}
-            onChange={(e) => setDeviceType(e.target.value as DeviceType)}
-            className={inputClassName}
-          >
-            {DEVICE_TYPE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          <DropdownSelect id="device-type" ariaLabel="Device type" value={deviceType}
+            onValueChange={(value) => setDeviceType(value as DeviceType)}
+            options={DEVICE_TYPE_OPTIONS.map((option) => ({ value: option.value, label: option.label }))} />
         </FormField>
 
         <FormField label="Location" htmlFor="device-location">

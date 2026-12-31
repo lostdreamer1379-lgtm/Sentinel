@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 import { ShieldCheck, ChevronsLeft, ChevronsRight } from "lucide-react";
 import clsx from "clsx";
 import { NAV_ITEMS } from "@/components/layout/nav-items";
+import { useAuth } from "@/auth/AuthContext";
 
 /**
  * Persistent left sidebar. Collapse state is local component state —
@@ -10,7 +11,10 @@ import { NAV_ITEMS } from "@/components/layout/nav-items";
  * pure viewport-density preference, not application data.
  */
 export function Sidebar() {
+  const { user } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
+  const visibleItems = NAV_ITEMS.filter((item) =>
+    user?.role !== "VIEWER" || (item.path !== "/simulator" && item.path !== "/commands"));
 
   return (
     <aside
@@ -41,7 +45,7 @@ export function Sidebar() {
           Monitor
         </p>
         <ul className="space-y-1">
-          {NAV_ITEMS.map((item) => (
+          {visibleItems.map((item) => (
             <li key={item.path}>
               <NavLink
                 to={item.path}

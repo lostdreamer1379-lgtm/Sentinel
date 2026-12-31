@@ -19,7 +19,7 @@ class StatusControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentType("application/json"))
                 .andExpect(jsonPath("$.product").value("Sentinel"))
-                .andExpect(jsonPath("$.phase").value("Phase 5 — Anomaly Detection and Incident Management"))
+                .andExpect(jsonPath("$.phase").value("Phase 8 — Final Audit, Testing, Documentation and Release"))
                 .andExpect(jsonPath("$.serverTime").exists());
     }
 }

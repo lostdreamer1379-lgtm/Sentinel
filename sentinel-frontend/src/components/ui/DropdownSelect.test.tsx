@@ -23,6 +23,7 @@ describe("DropdownSelect", () => {
     fireEvent.click(screen.getByRole("button", { name: "Filter incident status" }));
     const menu = screen.getByRole("listbox", { name: "Filter incident status" });
     expect(menu).toHaveClass("bg-bg-card");
+    expect(menu.parentElement).toBe(document.body);
     expect(screen.getByRole("option", { name: "All status" })).toHaveClass("bg-accent-primary/15");
 
     fireEvent.click(screen.getByRole("option", { name: "Open" }));

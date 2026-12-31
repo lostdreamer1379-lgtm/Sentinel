@@ -14,8 +14,8 @@ import java.time.Instant;
 public class StatusController {
 
     private static final String PRODUCT_NAME = "Sentinel";
-    private static final String VERSION = "0.6.0";
-    private static final String PHASE = "Phase 6 — Concurrency, Performance and Device Operations";
+    private static final String VERSION = "0.8.0";
+    private static final String PHASE = "Phase 8 — Final Audit, Testing, Documentation and Release";
 
     @GetMapping
     public PlatformStatusResponse status() {

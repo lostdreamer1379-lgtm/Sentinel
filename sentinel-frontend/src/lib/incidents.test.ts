@@ -28,13 +28,12 @@ describe("incident API", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    await addIncidentComment("incident-123", "Operator", "Investigating the alert");
+    await addIncidentComment("incident-123", "Investigating the alert");
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain("/api/v1/incidents/incident-123/comments");
     expect(init.method).toBe("POST");
     expect(JSON.parse(String(init.body))).toEqual({
-      author: "Operator",
       message: "Investigating the alert",
     });
   });

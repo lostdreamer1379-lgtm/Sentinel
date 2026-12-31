@@ -1,6 +1,7 @@
-import { Bell, UserCircle } from "lucide-react";
+import { Bell, LogOut, UserCircle } from "lucide-react";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { usePlatformStatus } from "@/hooks/usePlatformStatus";
+import { useAuth } from "@/auth/AuthContext";
 
 interface HeaderProps {
   title: string;
@@ -17,6 +18,7 @@ interface HeaderProps {
  */
 export function Header({ title, subtitle }: HeaderProps) {
   const { data, isError, isLoading } = usePlatformStatus();
+  const { user, logout } = useAuth();
 
   const connectionTone = isLoading ? "neutral" : isError ? "critical" : "success";
   const connectionLabel = isLoading ? "Connecting..." : isError ? "Backend unreachable" : "Backend connected";
@@ -43,12 +45,15 @@ export function Header({ title, subtitle }: HeaderProps) {
           <Bell size={18} />
         </button>
 
-        <button
-          type="button"
-          className="flex items-center gap-2 rounded-lg p-1.5 text-text-secondary transition-colors hover:bg-bg-elevated hover:text-text-primary"
-          aria-label="User profile"
-        >
-          <UserCircle size={22} />
+        <div className="hidden items-center gap-2 text-right sm:block">
+          <p className="text-xs font-medium text-text-primary">{user?.username}</p>
+          <p className="text-[10px] text-text-secondary">{user?.role}</p>
+        </div>
+        <UserCircle size={22} className="text-text-secondary" />
+        <button type="button" onClick={logout}
+          className="rounded-lg p-2 text-text-secondary transition-colors hover:bg-bg-elevated hover:text-text-primary"
+          aria-label="Sign out" title="Sign out">
+          <LogOut size={17} />
         </button>
       </div>
     </header>

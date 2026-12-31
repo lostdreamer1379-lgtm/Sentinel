@@ -1,4 +1,5 @@
 import { Trash2 } from "lucide-react";
+import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { inputClassName } from "@/components/ui/FormField";
 import { METRIC_TYPE_DEFAULT_UNITS, METRIC_TYPE_OPTIONS, type SensorDraft } from "@/components/devices/sensor-draft";
 import type { MetricType, SensorDataType } from "@/types/device";
@@ -38,18 +39,12 @@ export function SensorDraftRow({ draft, onChange, onRemove }: SensorDraftRowProp
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <select
+        <DropdownSelect
           value={draft.metricType}
-          onChange={(e) => handleMetricTypeChange(e.target.value as MetricType)}
-          className={inputClassName}
-          aria-label="Metric type"
-        >
-          {METRIC_TYPE_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+          onValueChange={(value) => handleMetricTypeChange(value as MetricType)}
+          className="w-full"
+          ariaLabel="Metric type"
+          options={METRIC_TYPE_OPTIONS.map((option) => ({ value: option.value, label: option.label }))} />
 
         <input
           value={draft.unit}
@@ -59,16 +54,16 @@ export function SensorDraftRow({ draft, onChange, onRemove }: SensorDraftRowProp
           aria-label="Unit"
         />
 
-        <select
+        <DropdownSelect
           value={draft.dataType}
-          onChange={(e) => update("dataType", e.target.value as SensorDataType)}
-          className={inputClassName}
-          aria-label="Data type"
-        >
-          <option value="NUMERIC">Numeric</option>
-          <option value="INTEGER">Integer</option>
-          <option value="BOOLEAN">Boolean</option>
-        </select>
+          onValueChange={(value) => update("dataType", value as SensorDataType)}
+          className="w-full"
+          ariaLabel="Data type"
+          options={[
+            { value: "NUMERIC", label: "Numeric" },
+            { value: "INTEGER", label: "Integer" },
+            { value: "BOOLEAN", label: "Boolean" },
+          ]} />
 
         <div />
 

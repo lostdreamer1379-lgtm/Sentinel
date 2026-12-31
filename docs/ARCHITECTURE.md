@@ -48,15 +48,15 @@ PostgreSQL is the real datastore from Phase 1 onward — not an in-memory substi
 
 ## 8. API design
 
-Versioned REST under `/api/v1/`. One real endpoint exists today: `GET /api/v1/status`. The full contract for devices, sensors, simulations, telemetry, incidents and commands is sketched in the product brief and will be implemented and documented (OpenAPI/Swagger) starting Phase 2.
+Versioned REST under `/api/v1/`. The implemented API covers status, authentication/users, devices/sensors, simulations, telemetry, monitoring, incidents, commands, audit events, and analytics. OpenAPI/Swagger UI is not wired; the maintained route summary is in `docs/API_DOCUMENTATION.md`.
 
 ## 9. Error handling
 
 Every API error — whether from domain validation (`InvalidDomainStateException`), a missing entity (`EntityNotFoundException`), an illegal state transition (`IllegalStateTransitionException`), or request validation (`MethodArgumentNotValidException`) — is translated by `GlobalExceptionHandler` into one uniform `ApiError` JSON shape with a consistent HTTP status (400/404/409/500). This is the single seam where domain exceptions (which carry zero knowledge of HTTP) become web concerns.
 
-## 10. Security posture (Phase 1)
+## 10. Security posture (Phase 7)
 
-`SecurityConfig` currently permits all requests and disables CSRF. This is intentional and temporary: Sentinel is a stateless JSON API consumed by a separate-origin SPA (not a server-rendered form app, which is what CSRF protection exists for), and keeping every endpoint open lets Phases 2–6 be built and manually tested without a login wall in the way. Full authentication, password hashing, and ADMIN/OPERATOR/VIEWER role-based access control are Phase 7 scope — see the Javadoc on `SecurityConfig` for the same explanation in code.
+The API uses stateless HS256 JWTs and BCrypt password hashing. Bootstrap is limited to creating the first administrator. API access is role-based: all signed-in roles can read; administrators and operators can mutate operational data; user management and audit history are administrator-only. Incident actors are derived from the authenticated identity. The signing secret must be supplied via `SENTINEL_JWT_SECRET` and contain at least 32 UTF-8 bytes. These controls are implemented but have not had a production security assessment; see `docs/LOCAL_HANDOFF.md` for runtime-verification blockers.
 
 ## 11. Visual design references
 
@@ -70,7 +70,7 @@ The resulting palette (deep charcoal backgrounds, restrained teal/cyan accents, 
 
 ## 12. Frontend data flow
 
-React Query (`@tanstack/react-query`) owns server state — caching, polling, retry — so components never manage fetch lifecycles by hand. `src/lib/api.ts` is a small typed `fetch` wrapper; each domain gets its own `src/lib/<domain>.ts` module built on it (today: `status.ts`). `src/hooks/` wraps React Query calls into named hooks (`usePlatformStatus`) that pages consume directly.
+React Query (`@tanstack/react-query`) owns server state — caching, polling, retry — so components do not manage fetch lifecycles by hand. `src/lib/api.ts` is the typed fetch wrapper and attaches the bearer token stored in browser `sessionStorage`. Domain clients in `src/lib/` and React Query hooks in `src/hooks/` keep API concerns outside page components. `AuthContext` restores the current account and clears cached queries on sign-out.
 
 ## 13. What Phase 1 deliberately does not include
 

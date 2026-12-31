@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { Activity, AlertTriangle, Check, Clock3, MessageSquare, ShieldAlert } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
@@ -75,25 +76,23 @@ export function IncidentsPage() {
             <CardHeader
               title="Incident queue"
               subtitle={incidentQuery.data ? `${incidentQuery.data.length} matching incidents` : "Correlated operational issues"}
-              action={
-                <div className="flex gap-2">
-                  <DropdownSelect
-                    ariaLabel="Filter incident severity"
-                    value={severity}
-                    onValueChange={(value) => setSeverity(value as IncidentSeverity | "")}
-                    options={SEVERITY_OPTIONS}
-                    className="w-32"
-                  />
-                  <DropdownSelect
-                    ariaLabel="Filter incident status"
-                    value={status}
-                    onValueChange={(value) => setStatus(value as IncidentStatus | "")}
-                    options={INCIDENT_STATUS_OPTIONS}
-                    className="w-36"
-                  />
-                </div>
-              }
             />
+            <div className="mb-4 grid grid-cols-2 gap-2">
+              <DropdownSelect
+                ariaLabel="Filter incident severity"
+                value={severity}
+                onValueChange={(value) => setSeverity(value as IncidentSeverity | "")}
+                options={SEVERITY_OPTIONS}
+                className="w-full min-w-0"
+              />
+              <DropdownSelect
+                ariaLabel="Filter incident status"
+                value={status}
+                onValueChange={(value) => setStatus(value as IncidentStatus | "")}
+                options={INCIDENT_STATUS_OPTIONS}
+                className="w-full min-w-0"
+              />
+            </div>
             {incidentQuery.isLoading && <LoadingText />}
             {incidentQuery.isError && <ErrorText message="Could not load incidents. Check the backend connection." />}
             {incidentQuery.data?.length === 0 && (
@@ -187,7 +186,7 @@ function IncidentDetail({
   isError: boolean;
   deviceName?: string;
 }) {
-  const [actor, setActor] = useState("Operator");
+  const { user } = useAuth();
   const [assignee, setAssignee] = useState("");
   const [comment, setComment] = useState("");
   const [resolutionNote, setResolutionNote] = useState("");
@@ -214,7 +213,7 @@ function IncidentDetail({
   }
 
   const active = incident.status !== "RESOLVED";
-  const actorReady = actor.trim().length > 0;
+  const canOperate = user?.role !== "VIEWER";
   return (
     <Card>
       <CardHeader
@@ -260,27 +259,25 @@ function IncidentDetail({
         </div>
 
         <div className="space-y-4">
-          <section className="rounded-lg border border-border bg-bg-elevated/40 p-4">
+          {canOperate && <section className="rounded-lg border border-border bg-bg-elevated/40 p-4">
             <h3 className="mb-3 text-sm font-semibold text-text-primary">Operator actions</h3>
-            <FormField label="Your name" htmlFor="incident-actor">
-              <input id="incident-actor" value={actor} onChange={(event) => setActor(event.target.value)} className={inputClassName} maxLength={200} />
-            </FormField>
+            <p className="mb-3 text-xs text-text-secondary">Actions are recorded as {user?.username} from your signed-in account.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               {(incident.status === "OPEN" || incident.status === "REOPENED") && (
-                <Button disabled={!actorReady || pending} onClick={() => actions.acknowledge.mutate(actor.trim())}>Acknowledge</Button>
+                <Button disabled={pending} onClick={() => actions.acknowledge.mutate()}>Acknowledge</Button>
               )}
               {active && incident.status !== "INVESTIGATING" && (
-                <Button variant="secondary" disabled={!actorReady || pending} onClick={() => actions.investigate.mutate(actor.trim())}>
+                <Button variant="secondary" disabled={pending} onClick={() => actions.investigate.mutate()}>
                   Investigate
                 </Button>
               )}
               {active && (
-                <Button variant="danger" disabled={!actorReady || pending} onClick={() => actions.resolve.mutate({ actor: actor.trim(), note: resolutionNote.trim() })}>
+                <Button variant="danger" disabled={pending} onClick={() => actions.resolve.mutate({ note: resolutionNote.trim() })}>
                   Resolve
                 </Button>
               )}
               {incident.status === "RESOLVED" && (
-                <Button variant="secondary" disabled={!actorReady || pending} onClick={() => actions.reopen.mutate({ actor: actor.trim(), note: resolutionNote.trim() })}>
+                <Button variant="secondary" disabled={pending} onClick={() => actions.reopen.mutate({ note: resolutionNote.trim() })}>
                   Reopen
                 </Button>
               )}
@@ -297,13 +294,13 @@ function IncidentDetail({
                 <FormField label="Assign to" htmlFor="incident-assignee">
                   <div className="flex gap-2">
                     <input id="incident-assignee" value={assignee} onChange={(event) => setAssignee(event.target.value)} className={inputClassName} maxLength={200} placeholder="Operator or team" />
-                    <Button variant="secondary" disabled={!actorReady || !assignee.trim() || pending}
-                      onClick={() => actions.assign.mutate({ actor: actor.trim(), assignee: assignee.trim() }, { onSuccess: () => setAssignee("") })}>Assign</Button>
+                    <Button variant="secondary" disabled={!assignee.trim() || pending}
+                      onClick={() => actions.assign.mutate({ assignee: assignee.trim() }, { onSuccess: () => setAssignee("") })}>Assign</Button>
                   </div>
                 </FormField>
               </div>
             )}
-          </section>
+          </section>}
 
           <section className="rounded-lg border border-border bg-bg-elevated/40 p-4">
             <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-text-primary"><MessageSquare size={15} /> Comments</h3>
@@ -319,13 +316,13 @@ function IncidentDetail({
               ))}
               {incident.comments.length === 0 && <p className="text-xs text-text-secondary">No comments yet.</p>}
             </div>
-            <div className="mt-3">
+            {canOperate && <div className="mt-3">
               <FormField label="Add a comment" htmlFor="incident-comment">
                 <textarea id="incident-comment" value={comment} onChange={(event) => setComment(event.target.value)} className={inputClassName + " min-h-20 resize-y"} maxLength={2000} />
               </FormField>
-            </div>
-            <Button className="mt-2" variant="secondary" disabled={!actorReady || !comment.trim() || pending}
-              onClick={() => actions.comment.mutate({ author: actor.trim(), message: comment.trim() }, { onSuccess: () => setComment("") })}>Add comment</Button>
+            </div>}
+            {canOperate && <Button className="mt-2" variant="secondary" disabled={!comment.trim() || pending}
+              onClick={() => actions.comment.mutate({ message: comment.trim() }, { onSuccess: () => setComment("") })}>Add comment</Button>}
           </section>
         </div>
       </div>

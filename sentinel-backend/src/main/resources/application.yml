@@ -47,6 +47,9 @@ management:
       show-details: when-authorized
 
 sentinel:
+  security:
+    jwt-secret: ${SENTINEL_JWT_SECRET:}
+    token-lifetime-minutes: ${SENTINEL_TOKEN_LIFETIME_MINUTES:15}
   cors:
     allowed-origins: ${SENTINEL_CORS_ORIGINS:http://localhost:5173}
   anomaly-detection:

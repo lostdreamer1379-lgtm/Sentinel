@@ -1,19 +1,32 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, MoreVertical, Power, PowerOff, Archive } from "lucide-react";
+import { DropdownSelect, type DropdownOption } from "@/components/ui/DropdownSelect";
 import { DeviceStatusBadge } from "@/components/devices/DeviceStatusBadge";
 import { DeviceHealthBreakdown } from "@/components/devices/DeviceHealthBreakdown";
 import { useDeviceLifecycleActions } from "@/hooks/useDevices";
+import { useAuth } from "@/auth/AuthContext";
 import type { Device, DeviceStatus } from "@/types/device";
 
 type SortKey = "name" | "status" | "updatedAt";
 
 const PAGE_SIZE = 8;
+const DEVICE_STATUS_OPTIONS: DropdownOption[] = [
+  { value: "ALL", label: "All statuses" },
+  { value: "PENDING", label: "Pending" },
+  { value: "ONLINE", label: "Online" },
+  { value: "OFFLINE", label: "Offline" },
+  { value: "DISABLED", label: "Disabled" },
+  { value: "ARCHIVED", label: "Archived" },
+];
 
 interface DeviceTableProps {
   devices: Device[];
 }
 
 export function DeviceTable({ devices }: DeviceTableProps) {
+  const { user } = useAuth();
+  const canManage = user?.role !== "VIEWER";
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<DeviceStatus | "ALL">("ALL");
   const [sortKey, setSortKey] = useState<SortKey>("updatedAt");
@@ -35,10 +48,11 @@ export function DeviceTable({ devices }: DeviceTableProps) {
       );
     }
     const sorted = [...result].sort((a, b) => {
-      let comparison = 0;
-      if (sortKey === "name") comparison = a.name.localeCompare(b.name);
-      else if (sortKey === "status") comparison = a.status.localeCompare(b.status);
-      else comparison = new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
+      const comparison = sortKey === "name"
+        ? a.name.localeCompare(b.name)
+        : sortKey === "status"
+          ? a.status.localeCompare(b.status)
+          : new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
       return sortDir === "asc" ? comparison : -comparison;
     });
     return sorted;
@@ -70,21 +84,16 @@ export function DeviceTable({ devices }: DeviceTableProps) {
           placeholder="Search by name, location or tag..."
           className="w-full max-w-xs rounded-lg border border-border bg-bg-main px-3 py-2 text-sm text-text-primary placeholder:text-text-secondary/50 outline-none focus:border-accent-primary focus:ring-1 focus:ring-accent-primary"
         />
-        <select
+        <DropdownSelect
+          ariaLabel="Filter devices by status"
           value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value as DeviceStatus | "ALL");
+          onValueChange={(value) => {
+            setStatusFilter(value as DeviceStatus | "ALL");
             setPage(1);
           }}
-          className="rounded-lg border border-border bg-bg-main px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-primary focus:ring-1 focus:ring-accent-primary"
-        >
-          <option value="ALL">All statuses</option>
-          <option value="PENDING">Pending</option>
-          <option value="ONLINE">Online</option>
-          <option value="OFFLINE">Offline</option>
-          <option value="DISABLED">Disabled</option>
-          <option value="ARCHIVED">Archived</option>
-        </select>
+          options={DEVICE_STATUS_OPTIONS}
+          className="w-40"
+        />
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-border">
@@ -97,20 +106,20 @@ export function DeviceTable({ devices }: DeviceTableProps) {
               <th className="px-4 py-3 font-medium">Sensors</th>
               <SortableHeader label="Status" sortKey="status" activeKey={sortKey} dir={sortDir} onClick={toggleSort} />
               <SortableHeader label="Updated" sortKey="updatedAt" activeKey={sortKey} dir={sortDir} onClick={toggleSort} />
-              <th className="px-4 py-3 font-medium">
+              {canManage && <th className="px-4 py-3 font-medium">
                 <span className="sr-only">Actions</span>
-              </th>
+              </th>}
             </tr>
           </thead>
           <tbody>
             {pageItems.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-xs text-text-secondary">
+                <td colSpan={canManage ? 7 : 6} className="px-4 py-8 text-center text-xs text-text-secondary">
                   No devices match your filters.
                 </td>
               </tr>
             ) : (
-              pageItems.map((device) => <DeviceRowGroup key={device.id} device={device} />)
+              pageItems.map((device) => <DeviceRowGroup key={device.id} device={device} canManage={canManage} />)
             )}
           </tbody>
         </table>
@@ -176,14 +185,14 @@ function SortableHeader({
   );
 }
 
-function DeviceRowGroup({ device }: { device: Device }) {
+function DeviceRowGroup({ device, canManage }: { device: Device; canManage: boolean }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <>
-      <DeviceRow device={device} expanded={expanded} onToggleExpand={() => setExpanded((e) => !e)} />
+      <DeviceRow device={device} expanded={expanded} canManage={canManage} onToggleExpand={() => setExpanded((e) => !e)} />
       {expanded && (
         <tr className="border-b border-border last:border-0">
-          <td colSpan={7} className="p-0">
+          <td colSpan={canManage ? 7 : 6} className="p-0">
             <DeviceHealthBreakdown deviceId={device.id} />
           </td>
         </tr>
@@ -195,14 +204,94 @@ function DeviceRowGroup({ device }: { device: Device }) {
 function DeviceRow({
   device,
   expanded,
+  canManage,
   onToggleExpand,
 }: {
   device: Device;
   expanded: boolean;
+  canManage: boolean;
   onToggleExpand: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const { enable, disable, archive } = useDeviceLifecycleActions(device.id);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    function closeOnOutsidePointer(event: PointerEvent) {
+      if (
+        event.target instanceof Node &&
+        !triggerRef.current?.contains(event.target) &&
+        !menuRef.current?.contains(event.target)
+      ) {
+        setMenuOpen(false);
+      }
+    }
+
+    function closeMenu() {
+      setMenuOpen(false);
+    }
+
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("resize", closeMenu);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("resize", closeMenu);
+    };
+  }, [menuOpen]);
+
+  useEffect(() => {
+    if (menuOpen && menuPosition) {
+      menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    }
+  }, [menuOpen, menuPosition]);
+
+  function toggleMenu() {
+    if (menuOpen) {
+      setMenuOpen(false);
+      setMenuPosition(null);
+      return;
+    }
+
+    const bounds = triggerRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+    const menuWidth = 176;
+    const menuHeight = 112;
+    const openAbove = window.innerHeight - bounds.bottom < menuHeight + 8;
+    setMenuPosition({
+      top: openAbove
+        ? Math.max(8, bounds.top - menuHeight - 8)
+        : Math.min(bounds.bottom + 8, window.innerHeight - menuHeight - 8),
+      left: Math.max(8, Math.min(bounds.right - menuWidth, window.innerWidth - menuWidth - 8)),
+    });
+    setMenuOpen(true);
+  }
+
+  function handleMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+    const currentIndex = items.findIndex((item) => item === document.activeElement);
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setMenuOpen(false);
+      triggerRef.current?.focus();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      const nextIndex = (currentIndex + direction + items.length) % items.length;
+      items[nextIndex]?.focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      items[0]?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      items[items.length - 1]?.focus();
+    }
+  }
 
   return (
     <tr className="border-b border-border last:border-0 hover:bg-bg-elevated/30">
@@ -232,17 +321,27 @@ function DeviceRow({
         <DeviceStatusBadge status={device.status} />
       </td>
       <td className="px-4 py-3 text-text-secondary">{new Date(device.updatedAt).toLocaleDateString()}</td>
-      <td className="relative px-4 py-3 text-right">
+      {canManage && <td className="relative px-4 py-3 text-right">
         <button
+          ref={triggerRef}
           type="button"
-          onClick={() => setMenuOpen((o) => !o)}
+          onClick={toggleMenu}
           className="rounded-lg p-1.5 text-text-secondary hover:bg-bg-elevated hover:text-text-primary"
           aria-label="Device actions"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
         >
           <MoreVertical size={16} />
         </button>
-        {menuOpen && (
-          <div className="absolute right-4 top-10 z-10 w-44 rounded-lg border border-border bg-bg-elevated py-1 shadow-xl">
+        {menuOpen && menuPosition && createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            aria-label={`${device.name} actions`}
+            onKeyDown={handleMenuKeyDown}
+            className="fixed z-[70] w-44 rounded-lg border border-border bg-bg-card py-1 shadow-xl"
+            style={menuPosition}
+          >
             {device.status === "DISABLED" || device.status === "PENDING" || device.status === "OFFLINE" ? (
               <MenuAction
                 icon={Power}
@@ -275,9 +374,10 @@ function DeviceRow({
                 }}
               />
             )}
-          </div>
+          </div>,
+          document.body,
         )}
-      </td>
+      </td>}
     </tr>
   );
 }
@@ -296,8 +396,9 @@ function MenuAction({
   return (
     <button
       type="button"
+      role="menuitem"
       onClick={onClick}
-      className={`flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-bg-card ${
+      className={`flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-bg-elevated ${
         danger ? "text-critical" : "text-text-primary"
       }`}
     >

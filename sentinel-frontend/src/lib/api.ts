@@ -9,6 +9,20 @@
  */
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
+const ACCESS_TOKEN_KEY = "sentinel.access-token";
+
+export function getAccessToken(): string | null {
+  return typeof window === "undefined" ? null : window.sessionStorage.getItem(ACCESS_TOKEN_KEY);
+}
+
+export function setAccessToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  if (token) {
+    window.sessionStorage.setItem(ACCESS_TOKEN_KEY, token);
+  } else {
+    window.sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+  }
+}
 
 export class ApiError extends Error {
   constructor(
@@ -21,12 +35,14 @@ export class ApiError extends Error {
 }
 
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  const token = getAccessToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
     ...init,
+    headers,
   });
 
   if (!response.ok) {

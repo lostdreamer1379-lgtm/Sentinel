@@ -52,31 +52,31 @@ export function useIncidentActions(id: string) {
     ]);
   };
   const acknowledge = useMutation({
-    mutationFn: (actor: string) => incidentsApi.acknowledgeIncident(id, actor),
+    mutationFn: () => incidentsApi.acknowledgeIncident(id),
     onSuccess: invalidate,
   });
   const investigate = useMutation({
-    mutationFn: (actor: string) => incidentsApi.investigateIncident(id, actor),
+    mutationFn: () => incidentsApi.investigateIncident(id),
     onSuccess: invalidate,
   });
   const assign = useMutation({
-    mutationFn: ({ actor, assignee }: { actor: string; assignee: string }) =>
-      incidentsApi.assignIncident(id, actor, assignee),
+    mutationFn: ({ assignee }: { assignee: string }) =>
+      incidentsApi.assignIncident(id, assignee),
     onSuccess: invalidate,
   });
   const comment = useMutation({
-    mutationFn: ({ author, message }: { author: string; message: string }) =>
-      incidentsApi.addIncidentComment(id, author, message),
+    mutationFn: ({ message }: { message: string }) =>
+      incidentsApi.addIncidentComment(id, message),
     onSuccess: invalidate,
   });
   const resolve = useMutation({
-    mutationFn: ({ actor, note }: { actor: string; note: string }) =>
-      incidentsApi.resolveIncident(id, actor, note),
+    mutationFn: ({ note }: { note: string }) =>
+      incidentsApi.resolveIncident(id, note),
     onSuccess: invalidate,
   });
   const reopen = useMutation({
-    mutationFn: ({ actor, note }: { actor: string; note: string }) =>
-      incidentsApi.reopenIncident(id, actor, note),
+    mutationFn: ({ note }: { note: string }) =>
+      incidentsApi.reopenIncident(id, note),
     onSuccess: invalidate,
   });
 

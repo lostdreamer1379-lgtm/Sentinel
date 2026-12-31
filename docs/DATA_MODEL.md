@@ -2,7 +2,7 @@
 
 ## 1. Implemented model
 
-The current PostgreSQL schema is managed by Flyway migrations V1–V4. Domain entities and services live in `sentinel-core`; Spring/JPA persistence adapters live in `sentinel-backend`.
+The current PostgreSQL schema is managed by Flyway migrations V1–V5. Domain entities and services live in `sentinel-core`; Spring/JPA persistence adapters live in `sentinel-backend`.
 
 ### 1.1 Device and sensor tables
 
@@ -120,12 +120,10 @@ V4 creates `device_commands`, containing a device ID, command type, lifecycle st
 
 Command types: `REQUEST_STATUS`, `CHANGE_REPORTING_INTERVAL`, `RESTART_DEVICE`, `ENABLE_SENSOR`, `DISABLE_SENSOR`, `REQUEST_DIAGNOSTICS`, and `CHANGE_SIMULATION_SCENARIO`. Command statuses: `ACCEPTED`, `EXECUTED`, `FAILED`, `TIMED_OUT`.
 
-## 4. Planned model for future phases
+## 4. Phase 7 identity, audit, and analytics records
 
-The remaining planned entities are documented here for forward reference.
+V5 adds `app_users` for username, BCrypt password hash, role, enabled state, and creation time; `audit_events` for actor, HTTP method, resource, outcome, and occurrence time; `device_status_history` for lifecycle/uptime transitions; and `device_health_snapshots` for historical health analytics. These records intentionally do not store API request bodies. Device status history is seeded from existing device creation/status values during migration; subsequent status changes are captured by the JPA adapter.
 
-| Entity | Introduced in | Purpose |
-|---|---|---|
-| `AuditEvent` | Phase 7 | Cross-domain audit records for security-sensitive and administrative operations. |
+The snapshot table is time-indexed by device and timestamp. The scheduler records health approximately every five minutes and prunes snapshots older than 90 days. Analytics also queries existing telemetry, anomaly, and incident tables; it does not duplicate those domain records.
 
-Full relationships between these and `Device`/`Sensor` will be added to this document as each phase implements them — this document is updated alongside the code, not written speculatively ahead of it.
+Flyway V1–V5 and Hibernate schema validation have been executed successfully against the local PostgreSQL service. The analytics queries still need a signed-in request with representative data before release. See `docs/LOCAL_HANDOFF.md`.

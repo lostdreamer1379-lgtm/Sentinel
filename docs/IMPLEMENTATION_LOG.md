@@ -113,6 +113,31 @@ Append-only log of what was actually implemented, batch by batch, and how it was
 
 ---
 
+## Phase 7 — Analytics, Security and Product Completion
+
+**Implemented:**
+- Added stateless HS256 JWT authentication, BCrypt password storage, first-admin bootstrap, account management, role-based authorization, and JSON security errors.
+- Added API audit events, device status history, periodic health snapshots, analytics queries, and role-aware frontend account/analytics workflows.
+- Removed client-provided incident actor and comment-author fields; the backend derives identity from the authenticated JWT.
+- Added `.env.example` guidance for the required JWT secret and updated the status endpoint to report Phase 8.
+
+**Verified:**
+- `mvn -pl sentinel-backend -am -DskipTests compile` — passed.
+- Targeted `SecurityConfigTest` and `AnalyticsWindowTest` — 4 tests passed.
+- Frontend tests — 34 passed; `npm run build` and `npm run lint` passed.
+- The full Maven test run passed all 121 core and 19 backend tests with `-Dnet.bytebuddy.experimental=true`; the normal JDK 21 path avoids the Java 25 Mockito/Byte Buddy compatibility workaround.
+- Flyway V1–V5 and Hibernate schema validation passed against local PostgreSQL; analytics SQL still needs an authenticated request with representative data.
+
+---
+
+## Phase 8 — Final Audit, Testing, Documentation and Release
+
+**Implemented:** added API, local setup, simulator, test, Java engineering, engineering decision, interview, and local handoff guides; reconciled stale Phase 6/7 status claims; added frontend ESLint configuration; upgraded React Router, Vite, Vitest, and jsdom to patched releases.
+
+**Release gates, not claimed as passed:** authenticated analytics queries and end-to-end browser/API workflows. Flyway V1–V5 and Hibernate schema validation passed against local PostgreSQL. The full Maven test suite passed with Java 25 Byte Buddy experimental compatibility enabled; `npm audit` reports zero known vulnerabilities. Details and commands are in `docs/LOCAL_HANDOFF.md` and `docs/TESTING_GUIDE.md`.
+
+---
+
 ## Phase 3 — Telemetry Engine and Virtual Device Simulator
 
 ### Batch 1 — `sentinel-core` telemetry domain

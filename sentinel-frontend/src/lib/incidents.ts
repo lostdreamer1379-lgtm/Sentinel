@@ -45,28 +45,28 @@ export function fetchAnomalyRules(): Promise<AnomalyRuleSetting[]> {
   return apiFetch<AnomalyRuleSetting[]>("/api/v1/anomaly-rules");
 }
 
-export function acknowledgeIncident(id: string, actor: string): Promise<Incident> {
-  return action(id, "acknowledge", { actor });
+export function acknowledgeIncident(id: string): Promise<Incident> {
+  return action(id, "acknowledge", {});
 }
 
-export function investigateIncident(id: string, actor: string): Promise<Incident> {
-  return action(id, "investigate", { actor });
+export function investigateIncident(id: string): Promise<Incident> {
+  return action(id, "investigate", {});
 }
 
-export function assignIncident(id: string, actor: string, assignee: string): Promise<Incident> {
-  return action(id, "assign", { actor, assignee });
+export function assignIncident(id: string, assignee: string): Promise<Incident> {
+  return action(id, "assign", { assignee });
 }
 
-export function addIncidentComment(id: string, author: string, message: string): Promise<Incident> {
-  return action(id, "comments", { author, message });
+export function addIncidentComment(id: string, message: string): Promise<Incident> {
+  return action(id, "comments", { message });
 }
 
-export function resolveIncident(id: string, actor: string, note: string): Promise<Incident> {
-  return action(id, "resolve", { actor, note });
+export function resolveIncident(id: string, note: string): Promise<Incident> {
+  return action(id, "resolve", { note });
 }
 
-export function reopenIncident(id: string, actor: string, note: string): Promise<Incident> {
-  return action(id, "reopen", { actor, note });
+export function reopenIncident(id: string, note: string): Promise<Incident> {
+  return action(id, "reopen", { note });
 }
 
 function action(id: string, path: string, body: Record<string, string>): Promise<Incident> {

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { FormField, inputClassName } from "@/components/ui/FormField";
 import { SCENARIO_OPTIONS } from "@/components/simulator/scenario-meta";
 import { useCreateSimulation } from "@/hooks/useSimulations";
@@ -60,28 +61,17 @@ export function CreateSimulationForm({ devices, onSuccess, onCancel }: CreateSim
       )}
 
       <FormField label="Device" htmlFor="sim-device" required>
-        <select id="sim-device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} className={inputClassName}>
-          {eligibleDevices.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name} ({d.sensors.length} sensor{d.sensors.length === 1 ? "" : "s"})
-            </option>
-          ))}
-        </select>
+        <DropdownSelect id="sim-device" ariaLabel="Device" value={deviceId} onValueChange={setDeviceId}
+          options={eligibleDevices.map((device) => ({
+            value: device.id,
+            label: `${device.name} (${device.sensors.length} sensor${device.sensors.length === 1 ? "" : "s"})`,
+          }))} />
       </FormField>
 
       <FormField label="Scenario" htmlFor="sim-scenario" required>
-        <select
-          id="sim-scenario"
-          value={scenarioType}
-          onChange={(e) => setScenarioType(e.target.value as ScenarioType)}
-          className={inputClassName}
-        >
-          {SCENARIO_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+        <DropdownSelect id="sim-scenario" ariaLabel="Scenario" value={scenarioType}
+          onValueChange={(value) => setScenarioType(value as ScenarioType)}
+          options={SCENARIO_OPTIONS.map((option) => ({ value: option.value, label: option.label }))} />
         <p className="mt-1 text-[11px] text-text-secondary/70">
           {SCENARIO_OPTIONS.find((o) => o.value === scenarioType)?.description}
         </p>

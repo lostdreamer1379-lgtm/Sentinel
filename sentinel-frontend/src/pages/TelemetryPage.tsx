@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Activity, ChevronLeft, ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { inputClassName } from "@/components/ui/FormField";
 import { useDevices } from "@/hooks/useDevices";
 import { useTelemetry } from "@/hooks/useTelemetry";
 
@@ -38,14 +38,16 @@ export function TelemetryPage() {
           title="Telemetry Events"
           subtitle={data ? `${data.totalCount} event${data.totalCount === 1 ? "" : "s"} total` : undefined}
           action={
-            <select value={deviceId} onChange={(e) => handleDeviceChange(e.target.value)} className={inputClassName + " w-56"}>
-              <option value="">All devices</option>
-              {(devices ?? []).map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
+            <DropdownSelect
+              ariaLabel="Filter telemetry by device"
+              value={deviceId}
+              onValueChange={handleDeviceChange}
+              className="w-56 max-w-full"
+              options={[
+                { value: "", label: "All devices" },
+                ...(devices ?? []).map((device) => ({ value: device.id, label: device.name })),
+              ]}
+            />
           }
         />
 

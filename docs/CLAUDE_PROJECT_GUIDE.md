@@ -8,11 +8,11 @@ Sentinel: a Java-centric IoT device operations platform, built in 8 phases per t
 
 ## Current state (update this section at the end of every phase)
 
-- **Completed through:** Phase 6 (Concurrency, Performance and Device Operations).
-- **In progress:** nothing — Phase 6 complete, awaiting approval to start Phase 7.
-- **First thing to do when resuming:** run `mvn test` under Java 21, then `npm test -- --run` and `npm run build`. Review the Phase 6 entry in `docs/IMPLEMENTATION_LOG.md`.
+- **Implemented through:** Phase 8 (Final Audit, Testing, Documentation and Release); database-backed release verification remains incomplete.
+- **In progress:** PostgreSQL V5/analytics validation and browser/API integration are release gates.
+- **First thing to do when resuming:** start PostgreSQL, run the migration and end-to-end workflows, then run `mvn -pl sentinel-backend -am verify` under Java 21 and the frontend test/lint/build commands. The complete Maven test suite passed here on Java 25 with `-Dnet.bytebuddy.experimental=true`.
 - **Also missing:** the Maven Wrapper (`mvnw`/`mvnw.cmd`) is not committed yet — generate it with `mvn -N io.takari:maven:wrapper -Dmaven=3.9.9`.
-- **Also note:** simulations do not survive a backend restart (unchanged from Phase 3). `DeviceHealthCalculator` sums to 100 using six documented factors; keep its Javadoc and `docs/DATA_MODEL.md` synchronized with future changes.
+- **Also note:** Phase 6 reconciles persisted `RUNNING` simulations after restart; paused, stopped, and failed simulations are not restarted. Keep `DeviceHealthCalculator` and `docs/DATA_MODEL.md` synchronized with future changes.
 
 ## Ground rules for every future session (carried from the original brief)
 
@@ -61,4 +61,4 @@ Sentinel: a Java-centric IoT device operations platform, built in 8 phases per t
 
 ## How to hand this back to Claude in a new conversation
 
-Upload the project archive (or the relevant subset) and say something like: *"Continue the Sentinel project. Read docs/CLAUDE_PROJECT_GUIDE.md, docs/ROADMAP.md and the latest entries in docs/IMPLEMENTATION_LOG.md, then begin Phase 6 after confirming the Phase 5 verification caveats."*
+Upload the project archive (or the relevant subset) and say something like: *"Continue Sentinel from the current handoff. Read docs/LOCAL_HANDOFF.md and docs/ROADMAP.md, then complete PostgreSQL V5/analytics validation and the browser/API workflow."*

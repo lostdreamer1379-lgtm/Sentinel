@@ -6,22 +6,19 @@ import { DeviceStatusBadge } from "@/components/devices/DeviceStatusBadge";
 import { usePlatformStatus } from "@/hooks/usePlatformStatus";
 import { useFleetSummary } from "@/hooks/useHealth";
 import { useDevices } from "@/hooks/useDevices";
+import { useAnomalies } from "@/hooks/useIncidents";
+import { useTelemetry } from "@/hooks/useTelemetry";
 
 /**
- * Fleet dashboard. Every summary card and the device status list below are
- * now backed by GET /api/v1/fleet/summary and GET /api/v1/devices - real,
- * live backend data computed from actual device/telemetry state, per the
- * Phase 4 completion criteria ("the dashboard reflects actual backend
- * activity and updates when simulations run"). Charted telemetry trends
- * and an anomaly-driven alert count remain honest empty states: the former
- * needs aggregated multi-sensor time-series rendering this phase didn't
- * build yet, and the latter needs Phase 5's anomaly detection, which does
- * not exist.
+ * Fleet dashboard backed by live fleet, anomaly, device, and telemetry APIs.
  */
 export function DashboardPage() {
   const { data: status } = usePlatformStatus();
   const { data: fleetSummary, isLoading: summaryLoading } = useFleetSummary();
   const { data: devices, isLoading: devicesLoading } = useDevices();
+  const { data: activeAnomalies, isLoading: anomaliesLoading } = useAnomalies({ active: true });
+  const { data: telemetry, isLoading: telemetryLoading, isError: telemetryError } = useTelemetry(undefined, 0, 6);
+  const deviceById = new Map((devices ?? []).map((device) => [device.id, device]));
 
   return (
     <AppShell title="Dashboard" subtitle="Real-time overview of your IoT device fleet and sensor data">
@@ -41,8 +38,8 @@ export function DashboardPage() {
         <SummaryCard
           icon={AlertTriangle}
           label="Active Alerts"
-          value="—"
-          hint="Anomaly detection arrives in Phase 5"
+          value={anomaliesLoading ? "—" : String(activeAnomalies?.length ?? 0)}
+          hint="Persisted active anomaly conditions"
         />
         <SummaryCard
           icon={Gauge}
@@ -54,12 +51,48 @@ export function DashboardPage() {
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Telemetry" subtitle="Live sensor readings across the fleet" />
-          <EmptyState
-            icon={Activity}
-            title="Charted trends arrive in Phase 4+"
-            description="Start a simulation from the Simulator page, then view live readings on the Telemetry page. Multi-sensor charted trends on this dashboard are a planned refinement."
-          />
+          <CardHeader title="Telemetry" subtitle="Latest readings · refreshes every 3 seconds" />
+          {telemetryLoading && <p className="py-8 text-center text-xs text-text-secondary">Loading telemetry...</p>}
+          {telemetryError && (
+            <EmptyState
+              icon={Activity}
+              title="Could not load telemetry"
+              description="Check the backend connection and try again."
+            />
+          )}
+          {telemetry && telemetry.events.length === 0 && (
+            <EmptyState
+              icon={Activity}
+              title="No telemetry received yet"
+              description="A registered device does not generate readings by itself. Start a simulation to see live data; physical-device ingestion is not connected yet."
+            />
+          )}
+          {telemetry && telemetry.events.length > 0 && (
+            <div className="divide-y divide-border">
+              {telemetry.events.map((event) => {
+                const device = deviceById.get(event.deviceId);
+                const sensor = device?.sensors.find((item) => item.id === event.sensorId);
+                return (
+                  <div key={event.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-text-primary">
+                        {sensor?.name ?? `Sensor ${event.sensorId.slice(0, 8)}`}
+                      </p>
+                      <p className="truncate text-xs text-text-secondary">
+                        {device?.name ?? `Device ${event.deviceId.slice(0, 8)}`} · {new Date(event.eventTimestamp).toLocaleTimeString()}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-sm font-semibold tabular-nums text-text-primary">
+                        {event.value.toLocaleString(undefined, { maximumFractionDigits: 2 })} {event.unit ?? ""}
+                      </p>
+                      <p className="text-[10px] text-text-secondary">{event.source}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </Card>
 
         <Card>

@@ -4,7 +4,7 @@
 
 Sentinel lets operators register virtual IoT devices, configure sensors, simulate realistic telemetry, detect anomalies, and manage the resulting incidents through one operational dashboard. Java is the engineering core of the product: the domain model, concurrency engine, simulator and telemetry pipeline are all genuine Java engineering, not a thin layer between a frontend and a database.
 
-> **Current status: Phase 6 — Concurrency, Performance and Device Operations.** Sentinel now routes telemetry through a bounded producer-consumer queue, exposes live processing metrics, persists simulated device commands, and reconciles persisted running simulations after restart. Analytics and authentication remain planned.
+> **Current status: Phases 1–8 implemented; release verification is incomplete.** Sentinel includes persisted analytics, JWT authentication, role-based authorization, audit history, account management, and the Phase 6 bounded telemetry/simulation workflows. PostgreSQL-backed and browser/API verification remain release gates; see [LOCAL_HANDOFF.md](docs/LOCAL_HANDOFF.md).
 
 ## 1. Product introduction
 
@@ -53,6 +53,15 @@ Sentinel solves the operational problems that come with running a fleet of IoT d
 - Commands cover status, reporting interval, restart, sensor enable/disable, diagnostics, and simulation scenario changes.
 - The Commands page provides real command submission, status history, diagnostics-style results, queue depth, worker count, and latency metrics.
 
+**Phase 7 — Analytics, Security and Product Completion:**
+- Stateless HS256 JWT authentication, first-admin bootstrap, BCrypt password storage, and `ADMIN`/`OPERATOR`/`VIEWER` authorization.
+- Persisted API audit events, device status history, health snapshots, analytics windows, and role-aware account/analytics UI.
+- Incident identity is derived from the authenticated account, not supplied by the browser.
+
+**Phase 8 — Final Audit, Testing, Documentation and Release:**
+- Added API, setup, simulator, testing, Java engineering, design-decision, interview, and handoff guides.
+- Added frontend ESLint and recorded verification gaps as release blockers rather than claiming unrun checks passed.
+
 Unit tests for the domain model, application services, and frontend UI, actually executed where this build environment allowed — see [Testing](#test-commands) below for exactly how and with what caveats.
 
 ## 3. Technology stack
@@ -65,7 +74,7 @@ Unit tests for the domain model, application services, and frontend UI, actually
 | Database | PostgreSQL 16, Flyway |
 | Frontend | React 18, TypeScript, Vite, Tailwind CSS |
 | Frontend data | TanStack React Query, React Router |
-| Icons/charts | Lucide, Recharts (used by the planned telemetry charting) |
+| Icons/charts | Lucide, Recharts (analytics and telemetry visualization) |
 | Backend tests | JUnit 5, AssertJ, Mockito, Testcontainers (wired, used from Phase 2 onward) |
 | Frontend tests | Vitest, React Testing Library |
 | Infra | Docker Compose (PostgreSQL only) |
@@ -104,7 +113,7 @@ sentinel/
 
 - **Java 21** (JDK, not just JRE) — [Eclipse Temurin](https://adoptium.net/) recommended.
 - **Maven** — or use the bundled Maven Wrapper (`mvnw.cmd` on Windows) once you add it (see [Known limitations](#current-limitations)).
-- **Node.js 20+** and **npm**.
+- **Node.js 22.12+** and **npm** (Vitest 5 requirement).
 - **Docker Desktop** (for PostgreSQL via Docker Compose) — or a local PostgreSQL 16 install.
 
 ## 7. Installation
@@ -136,7 +145,7 @@ java -jar .\sentinel-backend\target\sentinel-backend.jar
 
 Stop an already running backend that uses this JAR before rebuilding; Windows can keep the JAR locked while the process is active.
 
-The backend starts on `http://localhost:8080`. Flyway runs the pending V1–V4 migrations automatically on startup. Verify with:
+The backend starts on `http://localhost:8080`. Flyway runs the pending V1–V5 migrations automatically on startup. Set `SENTINEL_JWT_SECRET` to at least 32 UTF-8 bytes before starting the backend. See [Local Setup](docs/LOCAL_SETUP_GUIDE.md); Java does not automatically load the copied `.env` file. Verify with:
 
 ```powershell
 curl http://localhost:8080/api/v1/status
@@ -163,12 +172,12 @@ cd sentinel-frontend
 npm test
 ```
 
-**Verification note:** the 121 `sentinel-core` tests pass, and the frontend's 32 tests plus TypeScript check and production build pass. The backend compiles against the real Spring/JPA dependencies. The full backend test run currently has Mockito errors because the available JDK is Java 25 while the pinned Byte Buddy only supports Java 23; use Java 21 for those controller tests. PostgreSQL startup/migration validation is recorded in [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md).
+**Verification note:** the full Maven suite passed (121 core and 19 backend tests) with `-Dnet.bytebuddy.experimental=true`; focused security/analytics tests (4), frontend tests (34), lint, TypeScript check, and production build passed. Flyway V1–V5 and Hibernate schema validation passed against local PostgreSQL. Analytics SQL and authenticated browser/API flows remain unverified. See [TESTING_GUIDE.md](docs/TESTING_GUIDE.md).
 
 
 ## 13. API documentation
 
-OpenAPI/Swagger UI is not wired yet. Live endpoints today:
+OpenAPI/Swagger UI is not wired yet. The maintained route and role summary is in [API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md). Routes include:
 
 - `GET /api/v1/status` → `{ product, version, phase, serverTime }`
 - `GET /api/v1/devices` → list all devices
@@ -197,6 +206,9 @@ OpenAPI/Swagger UI is not wired yet. Live endpoints today:
 - `POST /api/v1/devices/{id}/commands` → submit a simulated device command
 - `GET /api/v1/devices/{id}/commands`, `GET /api/v1/commands/{id}` → command history and detail
 - `GET /api/v1/operations/processing-metrics` → queue depth, worker count, throughput counters, and latency percentiles
+- `POST /api/v1/auth/bootstrap`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me` → initial administrator bootstrap and authentication
+- `GET|POST /api/v1/auth/users`, `PATCH /api/v1/auth/users/{id}`, `GET /api/v1/audit-events` → administrator-only management
+- `GET /api/v1/analytics?window=24h|7d|30d` → persisted fleet, telemetry, incident, anomaly, and health aggregates
 
 ## 14. Simulator instructions
 
@@ -218,19 +230,18 @@ Visual references used to design this shell are described in [docs/ARCHITECTURE.
 - [x] **Phase 4** — Monitoring, Device Health and Dashboard ([docs/phases/PHASE_4.md](docs/phases/PHASE_4.md))
 - [x] **Phase 5** — Anomaly Detection and Incident Management ([docs/phases/PHASE_5.md](docs/phases/PHASE_5.md))
 - [x] **Phase 6** — Concurrency, Performance and Device Operations ([docs/phases/PHASE_6.md](docs/phases/PHASE_6.md))
-- [ ] Phase 7 — Analytics, Security and Product Completion
-- [ ] Phase 8 — Final Audit, Testing, Documentation and Release
+- [x] **Phase 7** — Analytics, Security and Product Completion ([docs/phases/PHASE_7.md](docs/phases/PHASE_7.md))
+- [x] **Phase 8** — Final Audit, Testing, Documentation and Release ([docs/phases/PHASE_8.md](docs/phases/PHASE_8.md))
 
 ## 17. Current limitations
 
+- **Physical hardware integration is planned, not implemented.** The Hardware Integration menu page is informational; see [the implementation specification](docs/PHYSICAL_HARDWARE_INTEGRATION.md) for the proposed secure ingestion and command-delivery work.
 - **No Maven Wrapper committed yet.** Phases 1–4 were all built in a sandbox without access to Maven Central, so `mvnw`/`mvnw.cmd` could not be generated. Run `mvn -N io.takari:maven:wrapper -Dmaven=3.9.9` once, locally, to generate it.
-- **The full backend test suite has not passed in this environment.** It compiles against real Spring/JPA dependencies, but Mockito's pinned Byte Buddy version cannot instrument classes on the available JDK 25; run the suite using the project's Java 21 target. Phase 5 database verification status is in [docs/phases/PHASE_5.md](docs/phases/PHASE_5.md).
-- No authentication yet — every endpoint is open (`SecurityConfig` permits all requests). This is intentional until Phase 7; see the Javadoc on `SecurityConfig`.
-- **Simulations do not survive a backend restart.** `SimulationRunner`'s scheduled tasks are in-memory only; a simulation left `RUNNING` in the database when the backend restarts will not automatically resume ticking.
-- Authentication is not implemented yet; it is planned for Phase 7.
+- The Java 25 full-suite command requires Byte Buddy's experimental compatibility property; use JDK 21 for the normal non-experimental test path.
+- Analytics SQL and authenticated browser/API flows remain unverified; the local PostgreSQL migration and Hibernate schema validation passed.
+- A simulation persisted as `RUNNING` is rescheduled after backend startup; paused, stopped, and failed simulations are not restarted.
 - The device registration form makes sequential API calls (one for the device, one per configured sensor) rather than a single combined call; a sensor-attach failure after device creation is surfaced explicitly to the user rather than hidden.
-- Charted telemetry trends on the dashboard remain an honest empty state — the aggregate data endpoint exists (`GET /api/v1/sensors/{id}/telemetry/aggregate`), but the multi-sensor charting UI is a planned refinement, not yet built.
-- `npm audit` reports a `high` severity advisory range against `react-router-dom` 6.x that is only fully resolved by a v7 major upgrade; this project ships the latest 6.x patch release instead of forcing a breaking major bump unreviewed. Revisit during Phase 7's security hardening pass.
+- Frontend dependencies were upgraded to patched React Router 7, Vite 7, Vitest 5, and jsdom 28 releases; `npm audit` reports no known vulnerabilities.
 
 ## License
 

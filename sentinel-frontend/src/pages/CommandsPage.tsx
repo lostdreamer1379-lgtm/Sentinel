@@ -3,6 +3,7 @@ import { Send, Terminal } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FormField, inputClassName } from "@/components/ui/FormField";
 import { useDevices } from "@/hooks/useDevices";
@@ -57,29 +58,23 @@ export function CommandsPage() {
         <Card>
           <CardHeader title="Execute command" subtitle="Commands are simulated, persisted operations" />
           <FormField label="Device" htmlFor="command-device">
-            <select
+            <DropdownSelect
               id="command-device"
+              ariaLabel="Device"
               value={activeDeviceId}
-              onChange={(event) => setDeviceId(event.target.value)}
-              className={inputClassName}
-            >
-              {(devices ?? []).map((device) => (
-                <option key={device.id} value={device.id}>{device.name}</option>
-              ))}
-            </select>
+              onValueChange={setDeviceId}
+              options={(devices ?? []).map((device) => ({ value: device.id, label: device.name }))}
+            />
           </FormField>
           <div className="mt-3">
             <FormField label="Command type" htmlFor="command-type">
-              <select
+              <DropdownSelect
                 id="command-type"
+                ariaLabel="Command type"
                 value={commandType}
-                onChange={(event) => setCommandType(event.target.value as DeviceCommandType)}
-                className={inputClassName}
-              >
-                {COMMAND_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
+                onValueChange={(value) => setCommandType(value as DeviceCommandType)}
+                options={COMMAND_OPTIONS}
+              />
             </FormField>
           </div>
 
@@ -95,12 +90,16 @@ export function CommandsPage() {
           {(commandType === "ENABLE_SENSOR" || commandType === "DISABLE_SENSOR") && (
             <div className="mt-3">
               <FormField label="Sensor" htmlFor="command-sensor">
-                <select id="command-sensor" value={sensorId} onChange={(event) => setSensorId(event.target.value)} className={inputClassName}>
-                  <option value="">Select sensor</option>
-                  {(selectedDevice?.sensors ?? []).map((sensor) => (
-                    <option key={sensor.id} value={sensor.id}>{sensor.name}</option>
-                  ))}
-                </select>
+                <DropdownSelect
+                  id="command-sensor"
+                  ariaLabel="Sensor"
+                  value={sensorId}
+                  onValueChange={setSensorId}
+                  options={[
+                    { value: "", label: "Select sensor" },
+                    ...(selectedDevice?.sensors ?? []).map((sensor) => ({ value: sensor.id, label: sensor.name })),
+                  ]}
+                />
               </FormField>
             </div>
           )}
@@ -108,16 +107,22 @@ export function CommandsPage() {
           {commandType === "CHANGE_SIMULATION_SCENARIO" && (
             <div className="mt-3">
               <FormField label="Scenario" htmlFor="command-scenario">
-                <select id="command-scenario" value={scenarioType} onChange={(event) => setScenarioType(event.target.value)} className={inputClassName}>
-                  <option>NORMAL_OPERATION</option>
-                  <option>TEMPERATURE_SPIKE</option>
-                  <option>BATTERY_DRAIN</option>
-                  <option>DEVICE_DISCONNECTION</option>
-                  <option>VOLTAGE_INSTABILITY</option>
-                  <option>SENSOR_MALFUNCTION</option>
-                  <option>HIGH_FREQUENCY_TELEMETRY</option>
-                  <option>RECOVERY</option>
-                </select>
+                <DropdownSelect
+                  id="command-scenario"
+                  ariaLabel="Scenario"
+                  value={scenarioType}
+                  onValueChange={setScenarioType}
+                  options={[
+                    "NORMAL_OPERATION",
+                    "TEMPERATURE_SPIKE",
+                    "BATTERY_DRAIN",
+                    "DEVICE_DISCONNECTION",
+                    "VOLTAGE_INSTABILITY",
+                    "SENSOR_MALFUNCTION",
+                    "HIGH_FREQUENCY_TELEMETRY",
+                    "RECOVERY",
+                  ].map((scenario) => ({ value: scenario, label: scenario }))}
+                />
               </FormField>
             </div>
           )}

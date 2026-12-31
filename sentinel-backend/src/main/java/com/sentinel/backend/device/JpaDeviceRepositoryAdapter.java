@@ -4,6 +4,7 @@ import com.sentinel.core.device.Device;
 import com.sentinel.core.device.DeviceId;
 import com.sentinel.core.device.DeviceRepository;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -25,15 +26,25 @@ class JpaDeviceRepositoryAdapter implements DeviceRepository {
 
     private final SpringDataDeviceRepository jpaRepository;
     private final DeviceMapper mapper;
+    private final DeviceStatusHistoryRepository statusHistoryRepository;
 
-    JpaDeviceRepositoryAdapter(SpringDataDeviceRepository jpaRepository, DeviceMapper mapper) {
+    JpaDeviceRepositoryAdapter(SpringDataDeviceRepository jpaRepository, DeviceMapper mapper,
+                               DeviceStatusHistoryRepository statusHistoryRepository) {
         this.jpaRepository = jpaRepository;
         this.mapper = mapper;
+        this.statusHistoryRepository = statusHistoryRepository;
     }
 
     @Override
+    @Transactional
     public Device save(Device device) {
-        DeviceEntity saved = jpaRepository.save(mapper.toEntity(device));
+        DeviceEntity previous = jpaRepository.findById(device.id().value()).orElse(null);
+        DeviceEntity entity = mapper.toEntity(device);
+        if (previous == null || previous.getStatus() != entity.getStatus()) {
+            statusHistoryRepository.save(new DeviceStatusHistoryEntity(
+                    device.id().value(), entity.getStatus(), device.updatedAt()));
+        }
+        DeviceEntity saved = jpaRepository.save(entity);
         return mapper.toDomain(saved);
     }
 
